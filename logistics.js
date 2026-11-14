@@ -1,4 +1,3 @@
-// logistics.js
 // SKYLINK LOGISTICS - REAL PAYSTACK + PERMANENT MONGODB RECORDS
 // Designed to be installed alongside the existing SKYLINK AIRLINES V9 server.
 // Does not modify existing Airlines booking logic.
@@ -2095,7 +2094,8 @@ Skylink Logistics Receipt ${escapeHtml(record.tracking)}
 
 body{
  margin:0;
- background:#eef2f7;
+ padding:12px;
+ background:#e9eef5;
  font-family:Arial,Helvetica,sans-serif;
  color:#111827;
 }
@@ -2103,141 +2103,223 @@ body{
 .page{
  width:100%;
  min-height:100vh;
- padding:14px;
+ padding:10px 0;
  display:flex;
  justify-content:center;
+ align-items:flex-start;
 }
 
 .receipt{
  width:100%;
- max-width:760px;
+ max-width:520px;
+ margin:0 auto;
  background:#fff;
- border:1px solid #dbe3ec;
- border-radius:18px;
+ border:1px solid #d5dce6;
+ border-radius:12px;
  overflow:hidden;
- box-shadow:0 10px 35px rgba(0,0,0,.08);
+ box-shadow:0 8px 28px rgba(15,23,42,.13);
 }
 
 .header{
- background:#0f2e6d;
+ background:#0b1f3a;
  color:#fff;
- padding:22px;
+ padding:16px 18px;
  display:flex;
  justify-content:space-between;
- gap:20px;
+ gap:10px;
  align-items:center;
+ border-bottom:3px solid #d5ad45;
 }
 
 .logo{
- font-size:23px;
+ font-size:20px;
  font-weight:900;
+ letter-spacing:.4px;
 }
 
 .logo span{
- color:#facc15;
+ color:#e8bd50;
 }
 
 .headerSmall{
  font-size:9px;
- opacity:.85;
+ font-weight:700;
+ color:#cbd5e1;
  margin-top:5px;
- letter-spacing:.6px;
+ letter-spacing:1px;
 }
 
 .approved{
  background:#dcfce7;
  color:#166534;
- padding:8px 12px;
- border-radius:20px;
- font-size:10px;
+ padding:7px 9px;
+ border:1px solid #86efac;
+ border-radius:5px;
+ font-size:9px;
  font-weight:900;
  white-space:nowrap;
 }
 
 .body{
- padding:22px;
+ padding:15px;
 }
 
 .receiptTitle{
- font-size:19px;
+ font-size:15px;
  font-weight:900;
- margin-bottom:18px;
+ color:#0b1f3a;
+ text-transform:uppercase;
+ letter-spacing:.5px;
+ margin-bottom:12px;
+ padding-bottom:9px;
+ border-bottom:1px solid #e2e8f0;
 }
 
 .grid{
  display:grid;
- grid-template-columns:1fr 1fr;
- gap:12px;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:8px;
 }
 
 .item{
- border:1px solid #e2e8f0;
- border-radius:11px;
- padding:12px;
+ min-width:0;
+ background:#f1f3f6;
+ border:1px solid #e3e7ed;
+ border-radius:6px;
+ padding:9px 10px;
 }
 
 .label{
- font-size:9px;
- font-weight:900;
- color:#64748b;
+ font-size:8px;
+ font-weight:800;
+ color:#788392;
  text-transform:uppercase;
- letter-spacing:.5px;
+ letter-spacing:.65px;
 }
 
 .value{
- font-size:13px;
- font-weight:800;
- margin-top:5px;
- line-height:1.4;
- word-break:break-word;
+ font-size:11px;
+ font-weight:900;
+ color:#111827;
+ margin-top:4px;
+ line-height:1.35;
+ overflow-wrap:anywhere;
 }
 
 .route{
- margin-top:15px;
- border:1px solid #dbeafe;
- background:#eff6ff;
- border-radius:12px;
- padding:15px;
+ width:100%;
+ margin-top:9px;
+ border:1px solid #bfdbfe;
+ background:#eaf3ff;
+ border-radius:7px;
+ padding:10px;
 }
 
 .routeLine{
- font-size:16px;
- font-weight:900;
- color:#0f2e6d;
-}
-
-.qrSection{
- margin-top:20px;
- border-top:1px dashed #cbd5e1;
- padding-top:20px;
- text-align:center;
-}
-
-.scanText{
- margin-top:8px;
  font-size:11px;
  font-weight:900;
  color:#0f2e6d;
+ line-height:1.5;
+ white-space:nowrap;
+ overflow:hidden;
+ text-overflow:ellipsis;
+}
+
+.qrSection{
+ flex:0 0 130px;
+ min-width:0;
+ margin:0;
+ padding:0;
+ text-align:center;
+}
+
+.qrSection img{
+ width:110px!important;
+ height:110px!important;
+ max-width:110px!important;
+ display:block;
+ object-fit:contain;
+ margin:0 auto!important;
+}
+
+.qrSection > div:first-child{
+ width:110px!important;
+ height:110px!important;
+ max-width:110px!important;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ margin:0 auto!important;
+ font-size:10px;
+}
+
+.scanText{
+ margin-top:6px;
+ font-size:9px;
+ font-weight:900;
+ color:#0f2e6d;
+ line-height:1.3;
 }
 
 .scanSub{
- margin-top:4px;
- font-size:10px;
+ margin-top:3px;
+ font-size:8px;
  color:#64748b;
+ line-height:1.3;
+}
+
+.bottomRow{
+ display:flex;
+ flex-direction:row;
+ align-items:center;
+ justify-content:space-between;
+ gap:10px;
+ margin-top:13px;
+ padding-top:12px;
+ border-top:1px dashed #cbd5e1;
+}
+
+.approval{
+ flex:1;
+ min-width:0;
+ margin:0;
+}
+
+.approval > div{
+ margin-top:0!important;
+ padding:10px!important;
+ border-radius:7px!important;
+}
+
+.approval > div > div:first-child{
+ font-size:8px!important;
+}
+
+.approval > div > div:nth-child(2){
+ font-size:21px!important;
+}
+
+.approval > div > div:nth-child(3){
+ font-size:9px!important;
+}
+
+.approval > div > div:nth-child(4){
+ font-size:8px!important;
+ overflow-wrap:anywhere;
 }
 
 .actions{
  display:flex;
  flex-wrap:wrap;
- gap:8px;
- margin-top:20px;
+ gap:7px;
+ margin-top:13px;
 }
 
 button{
  border:0;
- border-radius:9px;
- padding:12px 15px;
- font-size:12px;
+ border-radius:5px;
+ padding:10px 12px;
+ font-size:10px;
  font-weight:900;
  cursor:pointer;
 }
@@ -2255,26 +2337,24 @@ button{
 .track{
  background:#fff;
  color:#0f2e6d;
- border:1.5px solid #0f2e6d;
-}
-
-.approval{
- margin-top:20px;
+ border:1px solid #0f2e6d;
 }
 
 .footer{
- background:#0f2e6d;
+ background:#0b1f3a;
  color:#cbd5e1;
- padding:12px;
+ padding:10px;
  text-align:center;
- font-size:9px;
+ font-size:8px;
+ font-weight:700;
  line-height:1.5;
+ border-top:2px solid #d5ad45;
 }
 
 .message{
  text-align:center;
  color:#16a34a;
- font-size:11px;
+ font-size:10px;
  font-weight:800;
  margin-top:8px;
  display:none;
@@ -2282,17 +2362,105 @@ button{
 
 @media(max-width:600px){
 
+ body{
+   padding:7px;
+ }
+
+ .page{
+   padding:5px 0;
+ }
+
+ .receipt{
+   max-width:520px;
+ }
+
  .header{
-   flex-direction:column;
-   align-items:flex-start;
+   padding:12px;
+   gap:5px;
+ }
+
+ .logo{
+   font-size:16px;
+ }
+
+ .headerSmall{
+   font-size:7px;
+ }
+
+ .approved{
+   padding:6px;
+   font-size:8px;
+ }
+
+ .body{
+   padding:10px;
  }
 
  .grid{
-   grid-template-columns:1fr;
+   grid-template-columns:repeat(2,minmax(0,1fr));
+   gap:6px;
+ }
+
+ .item{
+   padding:8px;
+ }
+
+ .value{
+   font-size:10px;
+ }
+
+ .route{
+   padding:8px;
+ }
+
+ .routeLine{
+   font-size:9px;
+ }
+
+ .bottomRow{
+   gap:6px;
+ }
+
+ .qrSection{
+   flex:0 0 112px;
+ }
+
+ .qrSection img{
+   width:100px!important;
+   height:100px!important;
+   max-width:100px!important;
+ }
+
+ .qrSection > div:first-child{
+   width:100px!important;
+   height:100px!important;
+   max-width:100px!important;
+ }
+
+ .scanText{
+   font-size:8px;
+ }
+
+ .scanSub{
+   font-size:7px;
+ }
+
+ .approval > div{
+   padding:7px!important;
+ }
+
+ .approval > div > div:nth-child(2){
+   font-size:17px!important;
+ }
+
+ .actions{
+   gap:5px;
  }
 
  .actions button{
-   width:100%;
+   flex:1 1 auto;
+   padding:10px 7px;
+   font-size:9px;
  }
 
 }
@@ -2301,15 +2469,18 @@ button{
 
  body{
    background:#fff;
+   padding:0;
  }
 
  .page{
    padding:0;
+   min-height:auto;
  }
 
  .receipt{
+   max-width:520px;
    box-shadow:none;
-   border:0;
+   border:1px solid #d5dce6;
  }
 
  .actions,
@@ -2399,13 +2570,6 @@ ${escapeHtml(record.customerEmail)}
 </div>
 </div>
 
-<div class="item">
-<div class="label">Shipment Status</div>
-<div class="value" style="color:#16a34a">
-${escapeHtml(record.status)}
-</div>
-</div>
-
 </div>
 
 <div class="route">
@@ -2433,7 +2597,7 @@ ${escapeHtml(record.distanceKm || 0)} km
 
 </div>
 
-<div class="grid" style="margin-top:15px">
+<div class="grid" style="margin-top:9px">
 
 <div class="item">
 <div class="label">Package</div>
@@ -2463,7 +2627,16 @@ ${escapeHtml(originTime)}
 </div>
 </div>
 
+<div class="item">
+<div class="label">Shipment Status</div>
+<div class="value" style="color:#16a34a">
+${escapeHtml(record.status)}
 </div>
+</div>
+
+</div>
+
+<div class="bottomRow">
 
 <div class="qrSection">
 
@@ -2482,6 +2655,8 @@ Scanning this code opens the shipment tracking page.
 <div class="approval">
 
 ${approvalMarkup(record)}
+
+</div>
 
 </div>
 
@@ -2839,7 +3014,7 @@ async function trackingPage(req, res){
 </scr`+`ipt>
 `
     : `<div style="margin-top:18px;padding:20px;background:#f8fafc;border-radius:12px;text-align:center;color:#64748b;font-size:12px;">Route map coordinates are currently unavailable.</div>`;
-  
+
   let originTime = "";
   try{ originTime = formatDate(record.createdAt, record.originTimezone); }catch(e){ originTime = String(record.createdAt); }
 
