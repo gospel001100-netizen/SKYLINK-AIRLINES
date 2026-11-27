@@ -453,32 +453,43 @@ app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="v
  }
  function backToForm(){document.getElementById("step2").style.display="none";document.getElementById("step1").style.display="block";}
  function payWithFlutterwave(){
-   var btn=document.getElementById("payBtn");
-   if(!FLW_PUBLIC_KEY){ alert("Live Flutterwave payment is not configured. Please contact support."); return; }
-   if(typeof FlutterwaveCheckout === 'undefined'){ alert("Flutterwave checkout could not load. Please try again."); return; }
-   if(!pendingPayload){ alert("Please complete the booking details first."); return; }
-   btn.innerText="Preparing Secure Payment..."; btn.disabled=true;
-   fetch("/api/payment-intent",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(pendingPayload)})
-   .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"Could not prepare payment");return d;});})
-   .then(function(intent){
-     FlutterwaveCheckout({
-       public_key: FLW_PUBLIC_KEY,
-       tx_ref: intent.tx_ref,
-       amount: 2150,
-       currency: "NGN",
-       customer: { email: pendingPayload.email, name: pendingPayload.name },
-       onclose: function(){ btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; },
-       callback: function(response){
-         if(!response || !response.transaction_id){ alert("Flutterwave did not return a transaction ID. Your payment will not be treated as confirmed."); btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; return; }
-         btn.innerText="Verifying Payment Securely...";
-         fetch("/api/book",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tx_ref:intent.tx_ref,transaction_id:response.transaction_id})})
-         .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"Payment verification failed");return d;});})
-         .then(function(d){ if(d.boardingUrl){ window.location=d.boardingUrl; } else { throw new Error("Booking could not be completed."); } })
-         .catch(function(err){ alert(err.message+" If money was deducted, please contact support with your Flutterwave transaction reference."); btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; });
-       }
-     });
-   })
-   .catch(function(err){ alert(err.message); btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; });
+  var btn=document.getElementById("payBtn");
+  if(!FLW_PUBLIC_KEY){ alert("Live Flutterwave keys missing on server. Check Render env."); return; }
+  if(!pendingPayload){ alert("Complete booking first."); return; }
+  function doCheckout(){
+    if(typeof FlutterwaveCheckout === 'undefined'){
+      alert("Flutterwave blocked. Open in Chrome with mobile data, not WiFi. Disable ad-blocker. Go to www.skylinkairlines.com.ng/airlines");
+      btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; return;
+    }
+    btn.innerText="Preparing Secure Payment..."; btn.disabled=true;
+    fetch("/api/payment-intent",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(pendingPayload)})
+    .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"Could not prepare payment");return d;});})
+    .then(function(intent){
+      FlutterwaveCheckout({
+        public_key: FLW_PUBLIC_KEY, tx_ref: intent.tx_ref, amount: 2150, currency: "NGN",
+        payment_options: "card,banktransfer,ussd",
+        customer: { email: pendingPayload.email, name: pendingPayload.name },
+        customizations: { title: "SKYLINK AIRLINES", description: "Flight Booking NGN 2,150" },
+        onclose: function(){ btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; },
+        callback: function(response){
+          if(!response || !response.transaction_id){ alert("No transaction ID."); btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; return; }
+          btn.innerText="Verifying Payment Securely...";
+          fetch("/api/book",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tx_ref:intent.tx_ref,transaction_id:response.transaction_id})})
+          .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"Verification failed");return d;});})
+          .then(function(d){ if(d.boardingUrl){ window.location=d.boardingUrl; } else { throw new Error("Booking failed."); } })
+          .catch(function(err){ alert(err.message); btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; });
+        }
+      });
+    })
+    .catch(function(err){ alert("Error: "+err.message); btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; });
+  }
+  if(typeof FlutterwaveCheckout === 'undefined'){
+    btn.innerText="Loading Flutterwave... wait 3s";
+    var script=document.createElement('script'); script.src='https://checkout.flutterwave.com/v3.js';
+    script.onload=function(){ setTimeout(doCheckout, 800); };
+    script.onerror=function(){ alert("Network blocked Flutterwave. Use Chrome + mobile data."); btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; };
+    document.head.appendChild(script);
+  } else { doCheckout(); }
  }
  document.addEventListener("click",function(e){if(!e.target.closest(".rel"))document.querySelectorAll(".suggest").forEach(function(s){s.style.display="none"})});
  <\/script></body></html>`);
