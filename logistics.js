@@ -1,4 +1,5 @@
-// SKYLINK LOGISTICS - REAL PAYSTACK + PERMANENT MONGODB RECORDS
+
+// SKYLINK LOGISTICS - FLUTTERWAVE LIVE + PERMANENT MONGODB RECORDS
 // Designed to be installed alongside the existing SKYLINK AIRLINES V9 server.
 // Does not modify existing Airlines booking logic.
 
@@ -220,6 +221,7 @@ function createModel() {
       },
 
       paystackReference: String,
+      flutterwaveReference: String,
 
       createdAt: String,
       paidAt: String,
@@ -284,25 +286,29 @@ async function initLogisticsDB() {
 
 /*
 |--------------------------------------------------------------------------
-| Paystack
+| Flutterwave LIVE
 |--------------------------------------------------------------------------
 */
 
-function getPaystackSecret() {
-  return String(process.env.PAYSTACK_SECRET_KEY || '').trim();
+function getFlutterwaveSecret() {
+  return String(
+    process.env.FLW_SECRET_KEY ||
+    process.env.FLUTTERWAVE_SECRET_KEY ||
+    ''
+  ).trim();
 }
 
-async function paystackRequest(endpoint, options = {}) {
-  const secret = getPaystackSecret();
+async function flutterwaveRequest(endpoint, options = {}) {
+  const secret = getFlutterwaveSecret();
 
   if (!secret) {
     throw new Error(
-      'PAYSTACK_SECRET_KEY is not configured on the server.'
+      'FLW_SECRET_KEY or FLUTTERWAVE_SECRET_KEY is not configured on the server.'
     );
   }
 
   const response = await fetch(
-    'https://api.paystack.co' + endpoint,
+    'https://api.flutterwave.com/v3' + endpoint,
     {
       ...options,
       headers: {
@@ -319,17 +325,59 @@ async function paystackRequest(endpoint, options = {}) {
     data = await response.json();
   } catch (e) {
     throw new Error(
-      'Paystack returned an invalid response.'
+      'Flutterwave returned an invalid response.'
     );
   }
 
-  if (!response.ok || !data.status) {
+  if (!response.ok || data.status !== 'success') {
     throw new Error(
-      data.message || 'Paystack request failed.'
+      data.message || 'Flutterwave request failed.'
     );
   }
 
   return data;
+}
+
+async function verifyFlutterwaveTransaction(reference) {
+  const result = await flutterwaveRequest(
+    '/transactions/verify_by_reference?tx_ref=' +
+      encodeURIComponent(reference),
+    {
+      method: 'GET'
+    }
+  );
+
+  const transaction = result.data;
+
+  if (!transaction) {
+    throw new Error('Flutterwave transaction not found.');
+  }
+
+  if (transaction.status !== 'successful') {
+    throw new Error(
+      'Payment has not been confirmed as successful.'
+    );
+  }
+
+  if (Number(transaction.amount) !== LOGISTICS_PRICE_NGN) {
+    throw new Error(
+      'Payment amount does not match the required Logistics fee.'
+    );
+  }
+
+  if (
+    String(transaction.currency || '').toUpperCase() !== 'NGN'
+  ) {
+    throw new Error('Invalid payment currency.');
+  }
+
+  if (
+    String(transaction.tx_ref || '') !== String(reference)
+  ) {
+    throw new Error('Flutterwave transaction reference mismatch.');
+  }
+
+  return transaction;
 }
 
 /*
@@ -348,7 +396,8 @@ async function findShipment(code) {
           { tracking: code },
           { shipmentId: code },
           { paymentReference: code },
-          { paystackReference: code }
+          { paystackReference: code },
+          { flutterwaveReference: code }
         ]
       });
 
@@ -835,7 +884,7 @@ textarea:focus{
 </button>
 
 <div class="notice">
-  Payment is processed securely through Paystack.
+  Payment is processed securely through Flutterwave.
   The receipt generated after successful payment does not display
   the service fee.
 </div>
@@ -868,15 +917,12 @@ textarea:focus{
 </div>
 </div>
 
-<script src="https://js.paystack.co/v1/inline.js"><\/script>
-
 <script>
 
 const locations = ${locationJSON};
 
 let selectedOrigin = null;
 let selectedDestination = null;
-let paymentReference = null;
 
 function setupLocation(inputId, boxId, setter){
 
@@ -1127,59 +1173,15 @@ document
         );
       }
 
-      paymentReference =
-        data.reference;
-
-      if(
-        typeof PaystackPop ===
-        "undefined"
-      ){
+      if(!data.link){
 
         throw new Error(
-          "Paystack checkout failed to load."
+          "Flutterwave payment link was not returned."
         );
+
       }
 
-      const handler =
-        PaystackPop.setup({
-
-          key:
-            data.publicKey,
-
-          email:
-            payload.customerEmail,
-
-          amount:
-            data.amount,
-
-          currency:"NGN",
-
-          ref:
-            data.reference,
-
-          callback:
-            function(response){
-
-              verifyPayment(
-                response.reference,
-                button
-              );
-
-            },
-
-          onClose:
-            function(){
-
-              button.disabled = false;
-
-              button.innerText =
-                "Continue to Secure Payment";
-
-            }
-
-        });
-
-      handler.openIframe();
+      window.location.href = data.link;
 
     }catch(err){
 
@@ -1196,63 +1198,6 @@ document
     }
 
   });
-
-async function verifyPayment(reference, button){
-
-  button.disabled = true;
-  button.innerText =
-    "Verifying Payment...";
-
-  try{
-
-    const response =
-      await fetch(
-        "/api/logistics/payment/verify",
-        {
-          method:"POST",
-          headers:{
-            "Content-Type":"application/json"
-          },
-          body:JSON.stringify({
-            reference:reference
-          })
-        }
-      );
-
-    const data =
-      await response.json();
-
-    if(
-      !response.ok ||
-      !data.status ||
-      !data.receiptUrl
-    ){
-
-      throw new Error(
-        data.error ||
-        "Payment verification failed."
-      );
-
-    }
-
-    window.location.href =
-      data.receiptUrl;
-
-  }catch(err){
-
-    button.disabled = false;
-
-    button.innerText =
-      "Continue to Secure Payment";
-
-    document.getElementById("message")
-      .innerText =
-      err.message ||
-      "Unable to verify payment.";
-
-  }
-
-}
 
 document.addEventListener(
   "click",
@@ -1490,7 +1435,7 @@ async function initializePayment(req, res) {
       amountKobo:
         LOGISTICS_AMOUNT_KOBO,
 
-      paystackReference:
+      flutterwaveReference:
         reference,
 
       createdAt:
@@ -1509,28 +1454,38 @@ async function initializePayment(req, res) {
 
     await saveShipment(record);
 
-    const paystack =
-      await paystackRequest(
-        "/transaction/initialize",
+    const flutterwave =
+      await flutterwaveRequest(
+        "/payments",
         {
           method:"POST",
           body:JSON.stringify({
 
-            email:
-              customerEmail,
+            tx_ref:
+              reference,
 
             amount:
-              LOGISTICS_AMOUNT_KOBO,
+              LOGISTICS_PRICE_NGN,
 
             currency:"NGN",
 
-            reference,
-
-            callback_url:
+            redirect_url:
               baseUrl(req) +
               "/logistics/payment/callback",
 
-            metadata:{
+            customer:{
+              email:customerEmail,
+              name:customerName,
+              phonenumber:customerPhone
+            },
+
+            customizations:{
+              title:"SKYLINK LOGISTICS",
+              description:"Logistics shipment service payment",
+              logo:""
+            },
+
+            meta:{
               service:"SKYLINK LOGISTICS",
               shipment_id:shipmentId,
               tracking_code:tracking
@@ -1540,25 +1495,25 @@ async function initializePayment(req, res) {
         }
       );
 
+    const paymentLink =
+      flutterwave.data &&
+      flutterwave.data.link;
+
+    if(!paymentLink){
+
+      throw new Error(
+        "Flutterwave did not return a payment link."
+      );
+
+    }
+
     return res.json({
 
       status:true,
 
-      publicKey:
-        process.env.PAYSTACK_PUBLIC_KEY || "",
-
       reference,
 
-      accessCode:
-        paystack.data &&
-        paystack.data.access_code,
-
-      authorizationUrl:
-        paystack.data &&
-        paystack.data.authorization_url,
-
-      amount:
-        LOGISTICS_AMOUNT_KOBO,
+      link:paymentLink,
 
       shipmentId,
 
@@ -1569,7 +1524,7 @@ async function initializePayment(req, res) {
   } catch(err){
 
     console.error(
-      "LOGISTICS PAYMENT INITIALIZE:",
+      "LOGISTICS FLUTTERWAVE INITIALIZE:",
       err
     );
 
@@ -1584,6 +1539,68 @@ async function initializePayment(req, res) {
     });
 
   }
+
+}
+
+/*
+|--------------------------------------------------------------------------
+| Complete verified payment
+|--------------------------------------------------------------------------
+*/
+
+async function completePayment(reference){
+
+  const transaction =
+    await verifyFlutterwaveTransaction(reference);
+
+  const record =
+    await findShipment(reference);
+
+  if(!record){
+
+    throw new Error(
+      "Logistics shipment associated with this payment was not found."
+    );
+
+  }
+
+  if(record.paymentVerified){
+
+    return {
+      record,
+      alreadyProcessed:true
+    };
+
+  }
+
+  record.paymentStatus =
+    "success";
+
+  record.paymentVerified =
+    true;
+
+  record.flutterwaveReference =
+    reference;
+
+  record.paidAt =
+    nowISO();
+
+  record.approvedAt =
+    nowISO();
+
+  record.status =
+    "Shipment Booked";
+
+  record.approvalText =
+    "Electronically approved by Skylink Logistics";
+
+  await saveShipment(record);
+
+  return {
+    record,
+    alreadyProcessed:false,
+    transaction
+  };
 
 }
 
@@ -1616,150 +1633,18 @@ async function verifyPayment(req, res){
 
     }
 
-    const paystack =
-      await paystackRequest(
-        "/transaction/verify/" +
-        encodeURIComponent(reference),
-        {
-          method:"GET"
-        }
-      );
-
-    const transaction =
-      paystack.data;
-
-    if(!transaction){
-
-      return res.status(400).json({
-
-        status:false,
-
-        error:"Paystack transaction not found."
-
-      });
-
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | CRITICAL PAYMENT CHECKS
-    |--------------------------------------------------------------------------
-    */
-
-    if(transaction.status !== "success"){
-
-      return res.status(400).json({
-
-        status:false,
-
-        error:
-          "Payment has not been confirmed as successful."
-
-      });
-
-    }
-
-    if(
-      Number(transaction.amount) !==
-      LOGISTICS_AMOUNT_KOBO
-    ){
-
-      return res.status(400).json({
-
-        status:false,
-
-        error:
-          "Payment amount does not match the required Logistics fee."
-
-      });
-
-    }
-
-    if(
-      String(transaction.currency || "")
-        .toUpperCase() !== "NGN"
-    ){
-
-      return res.status(400).json({
-
-        status:false,
-
-        error:
-          "Invalid payment currency."
-
-      });
-
-    }
+    const result =
+      await completePayment(reference);
 
     const record =
-      await findShipment(reference);
-
-    if(!record){
-
-      return res.status(404).json({
-
-        status:false,
-
-        error:
-          "Logistics shipment associated with this payment was not found."
-
-      });
-
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Prevent duplicate fulfillment
-    |--------------------------------------------------------------------------
-    */
-
-    if(record.paymentVerified){
-
-      return res.json({
-
-        status:true,
-
-        alreadyProcessed:true,
-
-        tracking:
-          record.tracking,
-
-        receiptUrl:
-          "/logistics/receipt/" +
-          encodeURIComponent(
-            record.tracking
-          )
-
-      });
-
-    }
-
-    record.paymentStatus =
-      "success";
-
-    record.paymentVerified =
-      true;
-
-    record.paystackReference =
-      reference;
-
-    record.paidAt =
-      nowISO();
-
-    record.approvedAt =
-      nowISO();
-
-    record.status =
-      "Shipment Booked";
-
-    record.approvalText =
-      "Electronically approved by Skylink Logistics";
-
-    await saveShipment(record);
+      result.record;
 
     return res.json({
 
       status:true,
+
+      alreadyProcessed:
+        result.alreadyProcessed,
 
       tracking:
         record.tracking,
@@ -1778,11 +1663,11 @@ async function verifyPayment(req, res){
   } catch(err){
 
     console.error(
-      "LOGISTICS PAYMENT VERIFY:",
+      "LOGISTICS FLUTTERWAVE VERIFY:",
       err
     );
 
-    return res.status(500).json({
+    return res.status(400).json({
 
       status:false,
 
@@ -1798,69 +1683,25 @@ async function verifyPayment(req, res){
 
 /*
 |--------------------------------------------------------------------------
-| Paystack Webhook
+| Flutterwave Webhook
 |--------------------------------------------------------------------------
+|
+| Webhook events are not trusted by themselves.
+| The transaction is independently verified with
+| Flutterwave before a shipment is marked as paid.
+|
 */
 
 async function webhook(req, res){
 
   try{
 
-    const secret =
-      getPaystackSecret();
-
-    if(!secret){
-
-      return res
-        .status(500)
-        .send("Webhook secret not configured.");
-
-    }
-
-    const signature =
-      req.headers[
-        "x-paystack-signature"
-      ];
-
-    if(!signature){
-
-      return res
-        .status(401)
-        .send("Missing signature.");
-
-    }
-
-    const rawBody =
-      JSON.stringify(req.body);
-
-    const expected =
-      crypto
-        .createHmac(
-          "sha512",
-          secret
-        )
-        .update(rawBody)
-        .digest("hex");
-
-    if(
-      !crypto.timingSafeEqual(
-        Buffer.from(signature),
-        Buffer.from(expected)
-      )
-    ){
-
-      return res
-        .status(401)
-        .send("Invalid signature.");
-
-    }
-
     const event =
       req.body || {};
 
     if(
-      event.event !==
-      "charge.success"
+      event.event !== "charge.completed" &&
+      event.event !== "charge.success"
     ){
 
       return res.send("OK");
@@ -1871,7 +1712,7 @@ async function webhook(req, res){
       event.data || {};
 
     const reference =
-      transaction.reference;
+      clean(transaction.tx_ref, 150);
 
     if(!reference){
 
@@ -1880,72 +1721,28 @@ async function webhook(req, res){
     }
 
     if(
-      transaction.status !==
-      "success"
+      String(transaction.status || "").toLowerCase() !==
+      "successful"
     ){
 
       return res.send("OK");
 
     }
 
-    if(
-      Number(transaction.amount) !==
-      LOGISTICS_AMOUNT_KOBO
-    ){
+    try{
 
-      console.log(
-        "LOGISTICS WEBHOOK amount mismatch:",
-        reference
+      await completePayment(reference);
+
+    }catch(err){
+
+      console.error(
+        "LOGISTICS FLUTTERWAVE WEBHOOK VERIFICATION:",
+        err.message
       );
 
-      return res.send("OK");
-
-    }
-
-    if(
-      String(transaction.currency || "")
-        .toUpperCase() !== "NGN"
-    ){
-
-      return res.send("OK");
-
-    }
-
-    const record =
-      await findShipment(reference);
-
-    if(!record){
-
-      console.log(
-        "Logistics webhook shipment not found:",
-        reference
-      );
-
-      return res.send("OK");
-
-    }
-
-    if(!record.paymentVerified){
-
-      record.paymentStatus =
-        "success";
-
-      record.paymentVerified =
-        true;
-
-      record.paystackReference =
-        reference;
-
-      record.paidAt =
-        nowISO();
-
-      record.approvedAt =
-        nowISO();
-
-      record.status =
-        "Shipment Booked";
-
-      await saveShipment(record);
+      return res
+        .status(400)
+        .send("Transaction not verified.");
 
     }
 
@@ -1954,7 +1751,7 @@ async function webhook(req, res){
   } catch(err){
 
     console.error(
-      "LOGISTICS WEBHOOK:",
+      "LOGISTICS FLUTTERWAVE WEBHOOK:",
       err
     );
 
@@ -3241,7 +3038,7 @@ font-size:9px;
 color:#64748b;
 ">
 ${escapeHtml(
-  b.paystackReference || ""
+  b.flutterwaveReference || b.paystackReference || ""
 )}
 </span>
 
@@ -3623,14 +3420,10 @@ function install(app, options = {}){
   );
 
   /*
-  Paystack webhook
+  Flutterwave webhook
 
-  IMPORTANT:
-  This route is registered with express.json()
-  already enabled by V9.
-
-  Paystack signature is checked against the
-  request body.
+  The webhook transaction is independently verified
+  against Flutterwave before shipment fulfillment.
   */
 
   app.post(
@@ -3639,17 +3432,18 @@ function install(app, options = {}){
   );
 
   /*
-  Callback fallback.
-  The actual payment is still verified server-side.
+  Flutterwave callback.
+  The payment is verified server-side before
+  the customer is redirected to the receipt.
   */
 
   app.get(
     "/logistics/payment/callback",
-    function(req,res){
+    async function(req,res){
 
       const reference =
         clean(
-          req.query.reference,
+          req.query.tx_ref,
           150
         );
 
@@ -3663,7 +3457,26 @@ function install(app, options = {}){
 
       }
 
-      res.send(`
+      try{
+
+        const result =
+          await completePayment(reference);
+
+        return res.redirect(
+          "/logistics/receipt/" +
+          encodeURIComponent(
+            result.record.tracking
+          )
+        );
+
+      }catch(err){
+
+        console.error(
+          "LOGISTICS FLUTTERWAVE CALLBACK:",
+          err
+        );
+
+        return res.status(400).send(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -3678,61 +3491,14 @@ text-align:center;
 padding:50px 20px;
 ">
 
-<h2>
-Verifying your payment...
-</h2>
-
-<script>
-
-fetch(
- "/api/logistics/payment/verify",
- {
-   method:"POST",
-   headers:{
-     "Content-Type":"application/json"
-   },
-   body:JSON.stringify({
-     reference:
-       ${JSON.stringify(reference)}
-   })
- }
-)
-.then(function(r){
- return r.json();
-})
-.then(function(data){
-
- if(
-   data.status &&
-   data.receiptUrl
- ){
-
-   window.location.href =
-     data.receiptUrl;
-
- }else{
-
-   document.body.innerHTML =
-     "<h2>Payment could not be verified.</h2>" +
-     "<p>" +
-     (data.error || "") +
-     "</p>";
-
- }
-
-})
-.catch(function(){
-
- document.body.innerHTML =
-   "<h2>Payment verification error.</h2>";
-
-});
-
-<\/script>
+<h2>Payment could not be verified.</h2>
+<p>${escapeHtml(err.message || "Please contact support if your account was charged.")}</p>
 
 </body>
 </html>
 `);
+
+      }
 
     }
   );
