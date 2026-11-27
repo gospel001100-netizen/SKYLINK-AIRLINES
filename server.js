@@ -480,7 +480,7 @@ app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="v
  app.post('/api/payment-intent', async (req,res)=>{
    if(!liveFlutterwaveConfigured()) return res.status(503).json({error:'Live Flutterwave keys or MongoDB payment storage are not ready on the server.'});
    const {name,email,from,to,depart}=req.body || {};
-   if(typeof name !== 'string' || !name.trim() || name.trim().length > 120 || typeof email !== 'string' || !/^\\S+@\\S+\\.\\S+$/.test(email) || email.length > 254 || typeof from !== 'string' || typeof to !== 'string' || from === to || typeof depart !== 'string' || !Number.isFinite(Date.parse(depart))){
+   if(typeof name !== 'string' || !name.trim() || typeof email !== 'string' || !email.includes('@') || typeof from !== 'string' || typeof to !== 'string' || typeof depart !== 'string' || !depart.trim()){
      return res.status(400).json({error:'Please provide valid passenger, route, email and departure details.'});
    }
    const fromA=findAirport(from),toA=findAirport(to);
