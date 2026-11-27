@@ -456,40 +456,18 @@ app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="v
   var btn=document.getElementById("payBtn");
   if(!FLW_PUBLIC_KEY){ alert("Live Flutterwave keys missing on server. Check Render env."); return; }
   if(!pendingPayload){ alert("Complete booking first."); return; }
-  function doCheckout(){
-    if(typeof FlutterwaveCheckout === 'undefined'){
-      alert("Flutterwave blocked. Open in Chrome with mobile data, not WiFi. Disable ad-blocker. Go to www.skylinkairlines.com.ng/airlines");
-      btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; return;
+  btn.innerText="Creating Secure Payment Link..."; btn.disabled=true;
+  fetch("/api/payment-intent",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(pendingPayload)})
+  .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"Could not prepare payment");return d;});})
+  .then(function(intent){
+    if(intent.payment_link){
+      btn.innerText="Redirecting to Bank Transfer...";
+      window.location.href = intent.payment_link;
+    } else {
+      throw new Error("No payment link: "+(intent.flw_error||"unknown"));
     }
-    btn.innerText="Preparing Secure Payment..."; btn.disabled=true;
-    fetch("/api/payment-intent",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(pendingPayload)})
-    .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"Could not prepare payment");return d;});})
-    .then(function(intent){
-      FlutterwaveCheckout({
-        public_key: FLW_PUBLIC_KEY, tx_ref: intent.tx_ref, amount: 2150, currency: "NGN",
-        payment_options: "card,banktransfer,ussd",
-        customer: { email: pendingPayload.email, name: pendingPayload.name },
-        customizations: { title: "SKYLINK AIRLINES", description: "Flight Booking NGN 2,150" },
-        onclose: function(){ btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; },
-        callback: function(response){
-          if(!response || !response.transaction_id){ alert("No transaction ID."); btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; return; }
-          btn.innerText="Verifying Payment Securely...";
-          fetch("/api/book",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tx_ref:intent.tx_ref,transaction_id:response.transaction_id})})
-          .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"Verification failed");return d;});})
-          .then(function(d){ if(d.boardingUrl){ window.location=d.boardingUrl; } else { throw new Error("Booking failed."); } })
-          .catch(function(err){ alert(err.message); btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; });
-        }
-      });
-    })
-    .catch(function(err){ alert("Error: "+err.message); btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; });
-  }
-  if(typeof FlutterwaveCheckout === 'undefined'){
-    btn.innerText="Loading Flutterwave... wait 3s";
-    var script=document.createElement('script'); script.src='https://checkout.flutterwave.com/v3.js';
-    script.onload=function(){ setTimeout(doCheckout, 800); };
-    script.onerror=function(){ alert("Network blocked Flutterwave. Use Chrome + mobile data."); btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; };
-    document.head.appendChild(script);
-  } else { doCheckout(); }
+  })
+  .catch(function(err){ alert("Error: "+err.message); btn.innerText="Pay NGN 2,150 & Generate Boarding Pass"; btn.disabled=false; });
  }
  document.addEventListener("click",function(e){if(!e.target.closest(".rel"))document.querySelectorAll(".suggest").forEach(function(s){s.style.display="none"})});
  <\/script></body></html>`);
@@ -502,7 +480,7 @@ app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="v
  app.post('/api/payment-intent', async (req,res)=>{
    if(!liveFlutterwaveConfigured()) return res.status(503).json({error:'Live Flutterwave keys or MongoDB payment storage are not ready on the server.'});
    const {name,email,from,to,depart}=req.body || {};
-   if(typeof name !== 'string' || !name.trim() || name.trim().length > 120 || typeof email !== 'string' || !/^\S+@\S+\.\S+$/.test(email) || email.length > 254 || typeof from !== 'string' || typeof to !== 'string' || from === to || typeof depart !== 'string' || !Number.isFinite(Date.parse(depart))){
+   if(typeof name !== 'string' || !name.trim() || name.trim().length > 120 || typeof email !== 'string' || !/^\\S+@\\S+\\.\\S+$/.test(email) || email.length > 254 || typeof from !== 'string' || typeof to !== 'string' || from === to || typeof depart !== 'string' || !Number.isFinite(Date.parse(depart))){
      return res.status(400).json({error:'Please provide valid passenger, route, email and departure details.'});
    }
    const fromA=findAirport(from),toA=findAirport(to);
@@ -511,12 +489,52 @@ app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="v
    const intentRecord={txRef:tx_ref,order:{name:name.trim(),email:email.trim().toLowerCase(),from:fromA.code,to:toA.code,depart,class:'ECONOMY'},createdAt:new Date()};
    try{
      await PaymentIntentModel.create(intentRecord);
-     return res.json({tx_ref,amount:FLW_AMOUNT,currency:FLW_CURRENCY});
+     const secretKey = process.env.FLW_SECRET_KEY || process.env.FLUTTERWAVE_SECRET_KEY;
+     const baseUrl = process.env.BASE_URL || 'https://'+(req.get('host')||'skylinkairlines.com.ng');
+     const redirectUrl = baseUrl + '/api/flutterwave-callback';
+     const flwResponse = await fetch('https://api.flutterwave.com/v3/payments',{
+       method:'POST',
+       headers:{'Authorization':'Bearer '+secretKey,'Content-Type':'application/json'},
+       body: JSON.stringify({
+         tx_ref: tx_ref,
+         amount: 2150,
+         currency: 'NGN',
+         redirect_url: redirectUrl,
+         payment_options: 'card,banktransfer,ussd',
+         customer:{email:email.trim().toLowerCase(),name:name.trim()},
+         customizations:{title:'SKYLINK AIRLINES',description:'Flight Booking NGN 2,150',logo:'https://skylinkairlines.com.ng/logo.png'}
+       })
+     });
+     const flwData = await flwResponse.json();
+     if(!flwResponse.ok || flwData.status !== 'success' || !flwData.data || !flwData.data.link){
+       console.error('Flutterwave create payment failed', flwData);
+       return res.json({tx_ref,amount:FLW_AMOUNT,currency:FLW_CURRENCY,payment_link:null,flw_error: flwData.message||'Could not create payment link'});
+     }
+     return res.json({tx_ref,amount:FLW_AMOUNT,currency:FLW_CURRENCY,payment_link: flwData.data.link});
    }catch(error){
-     console.error('Flutterwave payment-intent error:',error.message);
-     return res.status(503).json({error:'Could not safely prepare the payment. Please try again.'});
+     console.error('Flutterwave payment-intent error', error);
+     return res.status(500).json({error:'Could not prepare payment. Please try again.'});
    }
  });
+
+ app.get('/api/flutterwave-callback', async (req,res)=>{
+   try{
+     const {status, tx_ref, transaction_id} = req.query;
+     if(!tx_ref || !transaction_id){
+       return res.redirect('/airlines?error=missing_transaction');
+     }
+     return res.send(`<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verifying Payment</title><style>body{font-family:Arial;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#f1f5f9} .card{background:#fff;padding:32px;border-radius:18px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.1)} .spinner{border:4px solid #e2e8f0;border-top:4px solid #0f2e6d;border-radius:50%;width:40px;height:40px;animation:spin 1s linear infinite;margin:0 auto 16px} @keyframes spin{0%{transform:rotate(0)}100%{transform:rotate(360deg)}}</style></head><body><div class="card"><div class="spinner"></div><h3>Verifying Payment...</h3><p>Please wait while we confirm your NGN 2,150 payment</p></div><script>
+       fetch("/api/book",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tx_ref:"${tx_ref}",transaction_id:"${transaction_id}"})})
+       .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"Verification failed");return d;});})
+       .then(function(d){ if(d.boardingUrl){ window.location=d.boardingUrl; } else { throw new Error("Booking failed"); } })
+       .catch(function(err){ document.body.innerHTML="<div class=\\"card\\"><h3 style=\\"color:red\\">"+err.message+"</h3><p>If money was deducted, contact support with ref: ${tx_ref}</p><a href=\\"/airlines\\">Try Again</a></div>"; });
+     <\/script></body></html>`);
+   }catch(e){
+     console.error(e);
+     return res.redirect('/airlines?error=callback_failed');
+   }
+ });
+
  app.post('/api/book', async (req,res)=>{
    if(!liveFlutterwaveConfigured()) return res.status(503).json({error:'Live Flutterwave keys or MongoDB payment storage are not ready.'});
    const {tx_ref,transaction_id}=req.body || {};
