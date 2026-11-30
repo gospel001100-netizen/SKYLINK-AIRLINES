@@ -390,6 +390,8 @@ app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="v
  .badge{background:#dbeafe;color:#1e40af;font-size:9px;font-weight:900;padding:3px 8px;border-radius:10px}
  input{width:100%;padding:15px 16px;border-radius:12px;border:1.5px solid #e2e8f0;font-size:16px;font-weight:600;background:#f8fafc;color:#000;outline:none}
  input:focus{background:#fff;border-color:#0f2e6d}
+ select{width:100%;padding:15px 16px;border-radius:12px;border:1.5px solid #e2e8f0;font-size:16px;font-weight:600;background:#f8fafc;color:#000;outline:none}
+ select:focus{background:#fff;border-color:#0f2e6d}
  .btn-main{width:100%;background:#0f2e6d;color:#fff;padding:16px;border-radius:12px;border:none;font-weight:800;font-size:16px;margin-top:18px;cursor:pointer}
  .track-row{display:flex;gap:8px;margin-top:14px}
  .btn-track{background:#16a34a;color:#fff;border:none;padding:14px 20px;border-radius:10px;font-weight:800;font-size:14px;cursor:pointer}
@@ -409,6 +411,14 @@ app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="v
  <label>From * <span class="badge">150+ COUNTRIES</span></label><div class="rel"><input id="from" autocomplete="off" oninput="autoSuggest('from')" placeholder="e.g. SAH - Sanaa, Yemen" required><div id="from-suggest" class="suggest"></div></div>
  <label>To *</label><div class="rel"><input id="to" autocomplete="off" oninput="autoSuggest('to')" placeholder="e.g. LOS - Lagos" required><div id="to-suggest" class="suggest"></div></div>
  <label>Departure Date & Time *</label><input type="datetime-local" id="depart" required>
+ <label>Baggage Allowance *</label><select id="baggage" required oninvalid="this.setCustomValidity('Please select baggage allowance')" onchange="this.setCustomValidity('')">
+ <option value="" selected disabled>Select baggage</option>
+ <option value="15KG">15KG</option><option value="20KG">20KG</option><option value="23KG">23KG</option><option value="30KG">30KG</option><option value="32KG">32KG</option><option value="40KG">40KG</option><option value="50KG">50KG</option>
+ </select>
+ <label>Flight Class *</label><select id="flightClass" required oninvalid="this.setCustomValidity('Please select flight class')" onchange="this.setCustomValidity('')">
+ <option value="" selected disabled>Select class</option>
+ <option value="ECONOMY">ECONOMY</option><option value="PREMIUM ECONOMY">PREMIUM ECONOMY</option><option value="BUSINESS">BUSINESS</option><option value="FIRST CLASS">FIRST CLASS</option>
+ </select>
  <button class="btn-main" type="submit">Continue →</button>
  </form>
  <div class="track-row"><input id="trk" placeholder="TRK-XXXXXXX" style="flex:1;background:#fff;padding:14px;border-radius:10px;border:1.5px solid #e2e8f0"><button class="btn-track" onclick="if(document.getElementById('trk').value) location.href='/track?code='+document.getElementById('trk').value">Track</button></div>
@@ -445,8 +455,12 @@ app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="v
    const from=document.getElementById("from").dataset.code||document.getElementById("from").value.split(" ")[0].toUpperCase();
    const to=document.getElementById("to").dataset.code||document.getElementById("to").value.split(" ")[0].toUpperCase();
    const depart=document.getElementById("depart").value;
+   const baggage=document.getElementById("baggage").value;
+   const flightClass=document.getElementById("flightClass").value;
    if(!name||!email||!from||!to||!depart){alert("Fill all fields");return}
-   pendingPayload={name,email,from,to,depart,class:"ECONOMY"};
+   if(!baggage){alert("Please select baggage allowance");return}
+   if(!flightClass){alert("Please select flight class");return}
+   pendingPayload={name,email,from,to,depart,baggage,class:flightClass};
    document.getElementById("summary").innerHTML="<b>Passenger:</b> "+name+"<br><b>Route:</b> "+from+" → "+to+"<br><b>Departure:</b> "+new Date(depart).toLocaleString()+"<br><b>Amount:</b> NGN 2,150";
    document.getElementById("step1").style.display="none";
    document.getElementById("step2").style.display="block";
@@ -479,14 +493,18 @@ app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="v
  }
  app.post('/api/payment-intent', async (req,res)=>{
    if(!liveFlutterwaveConfigured()) return res.status(503).json({error:'Live Flutterwave keys or MongoDB payment storage are not ready on the server.'});
-   const {name,email,from,to,depart}=req.body || {};
+   const {name,email,from,to,depart,baggage,class:flightClass}=req.body || {};
+   const allowedBaggage=['15KG','20KG','23KG','30KG','32KG','40KG','50KG'];
+   const allowedClasses=['ECONOMY','PREMIUM ECONOMY','BUSINESS','FIRST CLASS'];
    if(typeof name !== 'string' || !name.trim() || typeof email !== 'string' || !email.includes('@') || typeof from !== 'string' || typeof to !== 'string' || typeof depart !== 'string' || !depart.trim()){
      return res.status(400).json({error:'Please provide valid passenger, route, email and departure details.'});
    }
+   if(typeof baggage !== 'string' || !allowedBaggage.includes(baggage)) return res.status(400).json({error:'Please select baggage allowance.'});
+   if(typeof flightClass !== 'string' || !allowedClasses.includes(flightClass)) return res.status(400).json({error:'Please select flight class.'});
    const fromA=findAirport(from),toA=findAirport(to);
    if(!fromA || !toA || fromA.code === toA.code) return res.status(400).json({error:'Please select two valid, different airports.'});
    const tx_ref='SKY-'+crypto.randomBytes(18).toString('hex').toUpperCase();
-   const intentRecord={txRef:tx_ref,order:{name:name.trim(),email:email.trim().toLowerCase(),from:fromA.code,to:toA.code,depart,class:'ECONOMY'},createdAt:new Date()};
+   const intentRecord={txRef:tx_ref,order:{name:name.trim(),email:email.trim().toLowerCase(),from:fromA.code,to:toA.code,depart,baggage,class:flightClass},createdAt:new Date()};
    try{
      await PaymentIntentModel.create(intentRecord);
      const secretKey = process.env.FLW_SECRET_KEY || process.env.FLUTTERWAVE_SECRET_KEY;
@@ -572,7 +590,7 @@ app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="v
      const departDate=wallTimeToUTC(order.depart,fromA.tz);
      const details=getFlightDetails(fromA.code,toA.code);
      const arriveDate=new Date(departDate.getTime()+details.durationMins*60000);
-     const rec={booking,tracking,name:order.name.toUpperCase(),email:order.email,from:fromA.code,fromFull:fromA.code+' - '+fromA.city+', '+fromA.country+' ('+fromA.name+')',to:toA.code,toFull:toA.code+' - '+toA.city+', '+toA.country+' ('+toA.name+')',flight,gate,terminal,seat,class:order.class||'ECONOMY',departISO:departDate.toISOString(),arriveISO:arriveDate.toISOString(),durationMins:details.durationMins,distanceKm:details.distanceKm,aircraft:details.aircraft,fromTz:fromA.tz,toTz:toA.tz,baggage:'23KG',flwRef:payment.flw_ref || id,paystackRef:payment.flw_ref || id,txRef:tx_ref,amount:FLW_AMOUNT,createdAt:new Date().toISOString(),_fixedV8:true};
+     const rec={booking,tracking,name:order.name.toUpperCase(),email:order.email,from:fromA.code,fromFull:fromA.code+' - '+fromA.city+', '+fromA.country+' ('+fromA.name+')',to:toA.code,toFull:toA.code+' - '+toA.city+', '+toA.country+' ('+toA.name+')',flight,gate,terminal,seat,class:order.class,departISO:departDate.toISOString(),arriveISO:arriveDate.toISOString(),durationMins:details.durationMins,distanceKm:details.distanceKm,aircraft:details.aircraft,fromTz:fromA.tz,toTz:toA.tz,baggage:order.baggage,flwRef:payment.flw_ref || id,paystackRef:payment.flw_ref || id,txRef:tx_ref,amount:FLW_AMOUNT,createdAt:new Date().toISOString(),_fixedV8:true};
      await savePerm(tracking,rec);
      await PaymentIntentModel.deleteOne({txRef:tx_ref});
      return res.json({boardingUrl:'/boarding-pass?code='+tracking});
