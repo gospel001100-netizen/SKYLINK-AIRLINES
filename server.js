@@ -626,7 +626,108 @@ app.get('/boarding-pass', async (req,res)=>{
    const aircraft = realDetailsBP.aircraft;
    const distance = (b.distanceKm || realDetailsBP.distanceKm) + " km";
    const qrHtml = qr? '<img src="' + qr + '">' : '<div style="width:180px;height:180px;background:#f3f4f6;display:flex;align-items:center;justify-content:center">QR</div>';
-   res.send('<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Boarding Pass ' + b.booking + '</title><script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script><style>*{box-sizing:border-box} html,body{margin:0;padding:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif}.wrap{width:100%;min-height:100vh;background:#f1f5f9;display:flex;flex-direction:column;align-items:center;padding:10px}.ticket-outer{width:100%;max-width:1000px;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.12);border:1px solid #e2e8f0}.ticket{width:100%;background:#fff;filter:brightness(1.08)}.header{background:#0f2b5c;color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center}.header h1{margin:0;font-size:22px;font-weight:900;letter-spacing:.5px}.header h1 span{color:#facc15}.header-right{font-size:9px;opacity:.9;text-align:right;line-height:1.3}.header-sub{font-size:8px;letter-spacing:.6px;opacity:.85;margin-top:2px}.content{padding:14px 16px;display:grid;grid-template-columns:1fr 190px;gap:14px;background:#fff}.label{font-size:9px;color:#6b7280;font-weight:700;letter-spacing:.4px;text-transform:uppercase;margin-top:10px}.value{font-size:13px;font-weight:800;color:#111827;margin-top:1px;word-break:break-word;line-height:1.2}.big-name{font-size:15px;font-weight:900;text-transform:uppercase}.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:4px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.status-green{color:#16a34a;font-weight:900;font-size:11px}.qr-box{border:1.5px solid #d1d5db;border-radius:12px;padding:10px;text-align:center;background:#fff;height:fit-content}.qr-box img{width:100%;max-width:170px;height:auto}.bottom-bar{background:#0f2b5c;color:#cbd5e1;padding:8px 16px;font-size:7.5px;text-align:center;letter-spacing:.4px}.stub{padding:8px 16px;background:#fff;border-top:2px dashed #9ca3af;font-size:9px;font-weight:800;line-height:1.3}.btn-area{width:100%;max-width:1000px;padding:12px;display:flex;gap:8px;justify-content:center;background:transparent;margin-top:8px;flex-wrap:wrap}.btn-dl{background:#16a34a;color:#fff;border:none;padding:11px 16px;border-radius:8px;font-weight:900;cursor:pointer;font-size:13px}.btn-tr{background:#0f2e6d;color:#fff;border:none;padding:11px 16px;border-radius:8px;font-weight:900;cursor:pointer;font-size:13px}.btn-cp{background:#fff;color:#0f2e6d;border:1.5px solid #0f2e6d;padding:11px 16px;border-radius:8px;font-weight:900;cursor:pointer;font-size:13px}</style></head><body><div class="wrap"><div class="ticket-outer" id="ticketCapture"><div class="ticket"><div class="header"><div><h1>SKYLINK<span>AIRLINES</span></h1><div class="header-sub">IATA CERTIFIED • EST. 2018 • OFFICIAL BOARDING PASS</div></div><div class="header-right">OFFICIAL</div></div><div class="content"><div><div class="label">PASSENGER NAME / NOM DU PASSAGER</div><div class="value big-name">' + b.name + '</div><div class="grid2"><div><div class="label">FROM / DE</div><div class="value">' + b.fromFull + '</div></div><div><div class="label">TO / A</div><div class="value">' + b.toFull + '</div></div></div><div class="grid3"><div><div class="label">FLIGHT / VOL</div><div class="value">' + b.flight + '</div></div><div><div class="label">DATE</div><div class="value">' + new Date(b.departISO).toLocaleDateString('en-GB') + '</div></div><div><div class="label">SEAT / SIEGE</div><div class="value" style="font-size:15px">' + b.seat + '</div></div></div><div class="grid3"><div><div class="label">GATE / PORTE</div><div class="value">' + b.gate + '</div></div><div><div class="label">TERMINAL</div><div class="value">' + b.terminal + '</div></div><div><div class="label">CLASS</div><div class="value">' + b.class + '</div></div></div><div class="grid3"><div><div class="label">BAGGAGE</div><div class="value">' + b.baggage + '</div></div><div><div class="label">TRACKING CODE</div><div class="value" style="font-size:11px">' + b.tracking + '</div></div><div><div class="label">STATUS</div><div class="value status-green">CONFIRMED / CONFIRME</div></div></div><div style="margin-top:10px"><div class="label">DEPARTURE / DEPART</div><div class="value">' + departStr + '</div><div class="label">ARRIVAL / ARRIVEE</div><div class="value">' + arriveStr + '</div></div><div style="margin-top:10px;font-size:10px;line-height:1.4"><b>AIRCRAFT:</b> ' + aircraft + ' (' + distance + ') | <b>DURATION:</b> ' + durH + 'h ' + durM.toString().padStart(2,'0') + 'm | <b>MEAL:</b> Included<br><b>IMPORTANT:</b> Present this boarding pass with valid ID at check-in counter 2 hours before departure. Boarding closes 45 mins before.</div></div><div class="qr-box">' + qrHtml + '<div style="font-size:9px;font-weight:800;margin-top:8px;color:#0f2b5c">SCAN TO TRACK LIVE FLIGHT STATUS</div></div></div><div class="bottom-bar">This is an official e-ticket issued by SKYLINK AIRLINES. Non-transferable. Subject to conditions of carriage.</div><div class="stub">BOARDING PASS STUB - KEEP WITH YOU<br>' + b.name + ' | ' + b.flight + ' | ' + b.from + ' ' + b.to + ' | SEAT ' + b.seat + ' | GATE ' + b.gate + ' | TERMINAL ' + b.terminal + ' | ' + b.tracking + '</div></div></div><div class="btn-area"><button class="btn-dl" onclick="downloadHD()">Download Bright HD</button><button class="btn-tr" onclick="location.href=\'/track?code=' + b.tracking + '\'">Live Track</button><button class="btn-cp" onclick="copyRobust(\'' + trackLink + '\')">Copy Tracking Code</button></div><div id="msg" style="font-size:12px;font-weight:800;color:#16a34a;text-align:center;margin:8px;display:none"></div></div><script>function copyRobust(t){try{if(navigator.clipboard && window.isSecureContext){navigator.clipboard.writeText(t).then(()=>showMsg("Copied Tracking Link: "+t)).catch(()=>fallback(t))}else{fallback(t)}}catch(e){fallback(t)}}function fallback(t){const ta=document.createElement("textarea");ta.value=t;ta.style.position="fixed";ta.style.left="-9999px";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");showMsg("Copied Tracking Link: "+t)}catch(e){showMsg(t)}document.body.removeChild(ta)}function showMsg(m){const el=document.getElementById("msg");el.innerText=m;el.style.display="block";setTimeout(()=>el.style.display="none",4000)}function downloadHD(){const el=document.getElementById("ticketCapture");showMsg("Generating HD...");html2canvas(el,{scale:3,backgroundColor:"#ffffff",useCORS:true}).then(canvas=>{const link=document.createElement("a");link.download="SKYLINK-' + b.booking + '-' + b.tracking + '-HD.png";link.href=canvas.toDataURL("image/png",1.0);link.click();showMsg("Saved - Bright HD - Huge Fullscreen")}).catch(()=>{window.print()})}<\/script></body></html>');
+   const classDisplay = String(b.class || '').toUpperCase() === 'BUSINESS' ? 'BUSINESS CLASS' : String(b.class || '').toUpperCase();
+   const seqDigits = (String(b.tracking || '').replace(/\D/g, '') || String(b.booking || '').replace(/\D/g, '')).slice(-3) || String(b.booking || '').slice(-3);
+   const barcodeText = String(b.tracking || b.booking || '');
+   const barcodeBits = '0000' + Array.from(barcodeText).map(ch => ch.charCodeAt(0).toString(2).padStart(8, '0')).join('0') + '0000';
+   const barcodeBars = Array.from(barcodeBits).map((bit, i) => bit === '1' ? '<rect x="' + (i * 2) + '" y="0" width="2" height="34"/>' : '').join('');
+   const barcodeSvg = '<svg class="barcode-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + (barcodeBits.length * 2) + ' 42" role="img" aria-label="Barcode for ' + barcodeText + '"><rect width="100%" height="100%" fill="#fff"/>' + barcodeBars + '<text x="50%" y="41" text-anchor="middle" font-size="0"> ' + barcodeText + ' </text></svg>';
+   res.send(`<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Boarding Pass ${b.booking}</title><script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script><style>
+   *{box-sizing:border-box}
+   html,body{margin:0;padding:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif}
+   .wrap{width:100%;min-height:100vh;background:#f1f5f9;display:flex;flex-direction:column;align-items:center;padding:12px}
+   .ticket-outer{width:100%;max-width:620px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.12);border:1px solid #e2e8f0}
+   .ticket{width:100%;background:#fff;color:#111827}
+   .header{background:#0f2e6d;color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;min-height:54px}
+   .header h1{margin:0;font-size:15px;font-weight:800;letter-spacing:1px;white-space:nowrap}
+   .header h1 span{color:#facc15}
+   .header-right{font-size:8px;opacity:.9;text-align:right;line-height:1.3;white-space:nowrap;letter-spacing:1px}
+   .header-sub{font-size:7px;letter-spacing:.55px;opacity:.85;margin-top:3px}
+   .content{padding:12px;display:grid;grid-template-columns:minmax(0,60%) minmax(0,40%);gap:10px;background:#fff;align-items:stretch}
+   .main-col{min-width:0;display:flex;flex-direction:column}
+   .label{font-size:8px;color:#64748b;font-weight:800;letter-spacing:.45px;text-transform:uppercase;margin-top:7px;white-space:nowrap}
+   .value{font-size:11px;font-weight:800;color:#111827;margin-top:2px;line-height:1.18;overflow-wrap:anywhere}
+   .big-name{font-size:14px;font-weight:900;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+   .route-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:3px}
+   .route-value{font-size:10px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+   .flight-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:3px}
+   .class-pill{display:inline-flex;align-items:center;justify-content:center;max-width:100%;width:max-content;padding:4px 7px;border-radius:5px;background:#0f2e6d;color:#fff;font-size:clamp(5px,1.2vw,8px);font-weight:900;letter-spacing:0;white-space:nowrap;flex-wrap:nowrap;line-height:1.1}
+   .status-green{color:#16a34a;font-weight:900;font-size:9px;white-space:nowrap;overflow:visible}
+   .departure-block{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:7px;padding-top:6px;border-top:1px solid #e5e7eb}
+   .departure-block .value{font-size:9px;line-height:1.25}
+   .staff-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:auto;padding-top:9px}
+   .staff-cell{background:#f1f5f9;border-radius:5px;padding:6px 5px;min-width:0}
+   .staff-cell .label{margin:0;font-size:7px}
+   .staff-cell .value{font-size:13px;font-weight:900;white-space:nowrap}
+   .right-col{min-width:0;border-left:1px dashed #cbd5e1;padding-left:10px;display:flex;flex-direction:column;align-items:stretch}
+   .qr-box{border:1px solid #d1d5db;border-radius:9px;padding:7px;text-align:center;background:#fff}
+   .qr-box img{display:block;width:100%;max-width:116px;height:auto;margin:0 auto}.qr-box>div{width:100%!important;height:100px!important;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:10px}
+   .qr-fallback{width:100%;height:100px;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:10px}
+   .qr-caption{font-size:7px;font-weight:900;margin-top:5px;color:#0f2e6d;line-height:1.2}
+   .barcode-wrap{margin:8px 0 5px;text-align:center;overflow:hidden}
+   .barcode-svg{display:block;width:100%;height:38px}
+   .barcode-value{font-size:7px;font-weight:800;letter-spacing:.6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+   .perforation{border-top:1.5px dashed #9ca3af;margin:7px 0 6px;position:relative;text-align:center;color:#64748b;font-size:8px;font-weight:800;letter-spacing:1px;padding-top:4px;white-space:nowrap}
+   .stub{background:#f8fafc;border-radius:6px;padding:6px;font-size:8px;line-height:1.3;font-weight:800;min-width:0}
+   .stub-title{font-size:7px;letter-spacing:.7px;color:#0f2e6d;margin-bottom:4px}
+   .stub-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+   .stub-class{display:inline-block;background:#0f2e6d;color:#fff;border-radius:3px;padding:2px 4px;font-size:7px;white-space:nowrap}.stub-qr{display:flex;justify-content:flex-end;margin-top:4px}.stub-qr img{display:block;width:42px;height:42px}.stub-qr>div{width:42px!important;height:42px!important;font-size:6px}
+   .seq{font-size:7px;color:#64748b;text-align:right;margin-top:4px;white-space:nowrap}
+   .bottom-bar{background:#0f2e6d;color:#cbd5e1;padding:6px 12px;font-size:7px;text-align:center;letter-spacing:.25px}
+   .btn-area{width:100%;max-width:620px;padding:12px;display:flex;gap:8px;justify-content:center;background:transparent;margin-top:8px;flex-wrap:wrap}
+   .btn-dl{background:#16a34a;color:#fff;border:none;padding:11px 16px;border-radius:8px;font-weight:900;cursor:pointer;font-size:13px}
+   .btn-tr{background:#0f2e6d;color:#fff;border:none;padding:11px 16px;border-radius:8px;font-weight:900;cursor:pointer;font-size:13px}
+   .btn-cp{background:#fff;color:#0f2e6d;border:1.5px solid #0f2e6d;padding:11px 16px;border-radius:8px;font-weight:900;cursor:pointer;font-size:13px}
+   @media(max-width:420px){.content{padding:9px;gap:7px}.right-col{padding-left:7px}.value{font-size:10px}.big-name{font-size:12px}.route-value{font-size:9px}.label{font-size:7px}.class-pill{font-size:5.5px;padding:4px 3px}.staff-cell .value{font-size:11px}.qr-box{padding:5px}.stub{padding:5px}}
+   @media print{html,body,.wrap{background:#fff;padding:0}.ticket-outer{box-shadow:none;border:0;max-width:620px}.btn-area,#msg{display:none!important}}
+   </style></head><body><div class="wrap"><div class="ticket-outer" id="ticketCapture"><div class="ticket">
+   <div class="header"><div><h1>SKYLINK <span>AIRLINES</span></h1><div class="header-sub">OFFICIAL BOARDING PASS</div></div><div class="header-right">BOARDING PASS<br>SEQ ${seqDigits}</div></div>
+   <div class="content">
+     <div class="main-col">
+       <div class="label">PASSENGER NAME</div><div class="value big-name">${b.name}</div>
+       <div class="route-grid"><div><div class="label">FROM</div><div class="value route-value">${b.from} - ${findAirport(b.from).city}, ${findAirport(b.from).country}</div></div><div><div class="label">TO</div><div class="value route-value">${b.to} - ${findAirport(b.to).city}, ${findAirport(b.to).country}</div></div></div>
+       <div class="flight-grid">
+         <div><div class="label">FLIGHT</div><div class="value">${b.flight}</div></div>
+         <div><div class="label">DATE</div><div class="value">${new Date(b.departISO).toLocaleDateString('en-GB')}</div></div>
+         <div><div class="label">DEPARTURE TIME</div><div class="value" style="white-space:nowrap">${new Date(b.departISO).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:b.fromTz||'UTC'})}</div></div>
+       </div>
+       <div class="flight-grid">
+         <div><div class="label">BOOKING REF</div><div class="value" style="font-size:9px;white-space:nowrap">${b.tracking}</div></div>
+         <div><div class="label">CLASS</div><div class="value"><span class="class-pill">${classDisplay}</span></div></div>
+         <div><div class="label">STATUS</div><div class="value status-green">CONFIRMED</div></div>
+       </div>
+       <div class="departure-block"><div><div class="label">DEPARTURE</div><div class="value">${departStr}</div></div><div><div class="label">ARRIVAL</div><div class="value">${arriveStr}</div></div></div>
+       <div class="staff-row">
+         <div class="staff-cell"><div class="label">GATE</div><div class="value">${b.gate}</div></div>
+         <div class="staff-cell"><div class="label">TERMINAL</div><div class="value">${b.terminal}</div></div>
+         <div class="staff-cell"><div class="label">SEAT</div><div class="value">${b.seat}</div></div>
+       </div>
+     </div>
+     <div class="right-col">
+       <div class="qr-box">${qrHtml}<div class="qr-caption">SCAN TO TRACK LIVE FLIGHT STATUS</div></div>
+       <div class="barcode-wrap">${barcodeSvg}<div class="barcode-value">${barcodeText}</div></div>
+       <div class="perforation">✂ - - - - - - -</div>
+       <div class="stub">
+         <div class="stub-title">BOARDING PASS STUB</div>
+         <div class="stub-line">${b.name}</div>
+         <div class="stub-line">${b.from} → ${b.to}</div>
+         <div class="stub-line">FLIGHT ${b.flight} · SEAT ${b.seat}</div>
+         <div class="stub-line">CLASS <span class="stub-class">${classDisplay}</span></div>
+         <div class="stub-line">REF ${b.tracking}</div>
+         <div class="stub-qr">${qrHtml}</div>
+         <div class="seq">SEQ ${seqDigits}</div>
+       </div>
+     </div>
+   </div>
+   <div class="bottom-bar">SKYLINK AIRLINES · AIRCRAFT ${aircraft} · ${distance} · DURATION ${durH}h ${durM.toString().padStart(2,'0')}m</div>
+   </div></div>
+   <div class="btn-area"><button class="btn-dl" onclick="downloadHD()">Download Bright HD</button><button class="btn-tr" onclick="location.href='/track?code=${b.tracking}'">Live Track</button><button class="btn-cp" onclick="copyRobust('${trackLink}')">Copy Tracking Code</button></div><div id="msg" style="font-size:12px;font-weight:800;color:#16a34a;text-align:center;margin:8px;display:none"></div></div>
+   <script>
+   function copyRobust(t){try{if(navigator.clipboard && window.isSecureContext){navigator.clipboard.writeText(t).then(()=>showMsg("Copied Tracking Link: "+t)).catch(()=>fallback(t))}else{fallback(t)}}catch(e){fallback(t)}}
+   function fallback(t){const ta=document.createElement("textarea");ta.value=t;ta.style.position="fixed";ta.style.left="-9999px";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");showMsg("Copied Tracking Link: "+t)}catch(e){showMsg(t)}document.body.removeChild(ta)}
+   function showMsg(m){const el=document.getElementById("msg");el.innerText=m;el.style.display="block";setTimeout(()=>el.style.display="none",4000)}
+   function downloadHD(){const el=document.getElementById("ticketCapture");showMsg("Generating HD...");html2canvas(el,{scale:3,backgroundColor:"#ffffff",useCORS:true}).then(canvas=>{const link=document.createElement("a");link.download="SKYLINK-${b.booking}-${b.tracking}-HD.png";link.href=canvas.toDataURL("image/png",1.0);link.click();showMsg("Saved - Bright HD - Huge Fullscreen")}).catch(()=>{window.print()})}
+   <\/script></body></html>`);
  });
 
 app.get('/track', async (req,res)=>{
