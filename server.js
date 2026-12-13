@@ -645,17 +645,17 @@ app.get('/boarding-pass', async (req,res)=>{
    .header-sub{font-size:7px;letter-spacing:.55px;opacity:.85;margin-top:3px}
    .content{padding:12px;display:grid;grid-template-columns:minmax(0,60%) minmax(0,40%);gap:10px;background:#fff;align-items:stretch}
    .main-col{min-width:0;display:flex;flex-direction:column}
-   .label{font-size:8px;color:#64748b;font-weight:800;letter-spacing:.45px;text-transform:uppercase;margin-top:7px;white-space:nowrap}
+   .label{font-size:8px;color:#64748b;font-weight:800;letter-spacing:.45px;text-transform:uppercase;margin-top:10px;white-space:nowrap}
    .value{font-size:11px;font-weight:800;color:#111827;margin-top:2px;line-height:1.18;overflow-wrap:anywhere}
    .big-name{font-size:14px;font-weight:900;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-   .route-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:3px}
+   .route-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:5px}
    .route-value{font-size:10px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-   .flight-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:3px}
+   .flight-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:7px}
    .class-pill{display:inline-flex;align-items:center;justify-content:center;max-width:100%;width:max-content;padding:4px 7px;border-radius:5px;background:#0f2e6d;color:#fff;font-size:clamp(5px,1.2vw,8px);font-weight:900;letter-spacing:0;white-space:nowrap;flex-wrap:nowrap;line-height:1.1}
    .status-green{color:#16a34a;font-weight:900;font-size:9px;white-space:nowrap;overflow:visible}
-   .departure-block{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:7px;padding-top:6px;border-top:1px solid #e5e7eb}
+   .departure-block{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px;padding-top:8px;border-top:1px solid #e5e7eb}
    .departure-block .value{font-size:9px;line-height:1.25}
-   .staff-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:auto;padding-top:9px}
+   .staff-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:12px;padding-top:0}
    .staff-cell{background:#f1f5f9;border-radius:5px;padding:6px 5px;min-width:0}
    .staff-cell .label{margin:0;font-size:7px}
    .staff-cell .value{font-size:13px;font-weight:900;white-space:nowrap}
@@ -673,6 +673,8 @@ app.get('/boarding-pass', async (req,res)=>{
    .stub-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
    .stub-class{display:inline-block;background:#0f2e6d;color:#fff;border-radius:3px;padding:2px 4px;font-size:7px;white-space:nowrap}.stub-qr{display:flex;justify-content:flex-end;margin-top:4px}.stub-qr img{display:block;width:42px;height:42px}.stub-qr>div{width:42px!important;height:42px!important;font-size:6px}
    .seq{font-size:7px;color:#64748b;text-align:right;margin-top:4px;white-space:nowrap}
+   .boarding-notice{margin:0 12px 7px;padding:9px 11px;background:#FEF3C7;border:1px solid #F59E0B;border-radius:6px;color:#92400E;font-size:10px;font-weight:900;line-height:1.4}
+   .legal-notice{margin:0 12px 9px;padding:0 2px;color:#475569;font-size:8px;font-weight:700;line-height:1.35}
    .bottom-bar{background:#0f2e6d;color:#cbd5e1;padding:6px 12px;font-size:7px;text-align:center;letter-spacing:.25px}
    .btn-area{width:100%;max-width:620px;padding:12px;display:flex;gap:8px;justify-content:center;background:transparent;margin-top:8px;flex-wrap:wrap}
    .btn-dl{background:#16a34a;color:#fff;border:none;padding:11px 16px;border-radius:8px;font-weight:900;cursor:pointer;font-size:13px}
@@ -719,6 +721,8 @@ app.get('/boarding-pass', async (req,res)=>{
        </div>
      </div>
    </div>
+   <div class="boarding-notice">⚠ IMPORTANT: Present this boarding pass with valid ID at check-in counter 2 hours before departure. Boarding closes 45 mins before.</div>
+   <div class="legal-notice">This is an official e-ticket issued by SKYLINK AIRLINES. Non-transferable. Subject to conditions of carriage.</div>
    <div class="bottom-bar">SKYLINK AIRLINES · AIRCRAFT ${aircraft} · ${distance} · DURATION ${durH}h ${durM.toString().padStart(2,'0')}m</div>
    </div></div>
    <div class="btn-area"><button class="btn-dl" onclick="downloadHD()">Download Bright HD</button><button class="btn-tr" onclick="location.href='/track?code=${b.tracking}'">Live Track</button><button class="btn-cp" onclick="copyRobust('${trackLink}')">Copy Tracking Code</button></div><div id="msg" style="font-size:12px;font-weight:800;color:#16a34a;text-align:center;margin:8px;display:none"></div></div>
