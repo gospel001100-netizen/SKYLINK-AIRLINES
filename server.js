@@ -15,7 +15,22 @@
  const PORT = process.env.PORT || 10000;
  const FLW_AMOUNT = 2150;
  const FLW_CURRENCY = 'NGN';
- const ADMIN_PASSWORD = 'Skylink1824';
+ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || (process.env.NODE_ENV === 'production' ? '' : 'SkylinkLocalAdminChangeMe');
+const ADMIN_COOKIE_SECRET = crypto.createHash('sha256').update('SKYLINK_ADMIN_COOKIE_V1:' + (ADMIN_PASSWORD || crypto.randomBytes(32).toString('hex'))).digest();
+function createAdminToken(){
+  const expires = String(Date.now() + 24 * 60 * 60 * 1000);
+  const signature = crypto.createHmac('sha256', ADMIN_COOKIE_SECRET).update(expires).digest('hex');
+  return expires + '.' + signature;
+}
+function verifyAdminToken(token){
+  if(!ADMIN_PASSWORD || typeof token !== 'string') return false;
+  const parts = token.split('.');
+  if(parts.length !== 2 || !/^\d{13}$/.test(parts[0]) || !/^[a-f0-9]{64}$/.test(parts[1])) return false;
+  if(Number(parts[0]) <= Date.now()) return false;
+  const expected = crypto.createHmac('sha256', ADMIN_COOKIE_SECRET).update(parts[0]).digest();
+  const supplied = Buffer.from(parts[1], 'hex');
+  return supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
+}
  const DATA_DIR = path.join(__dirname, 'data');
  const DATA_FILE = path.join(DATA_DIR, 'bookings.json');
  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -35,7 +50,7 @@ async function initDB(){
          from: String, fromFull: String, to: String, toFull: String,
          flight: String, gate: String, terminal: String, seat: String,
          class: String, departISO: String, arriveISO: String, durationMins: Number, distanceKm: Number, aircraft: String,
-         fromTz: String, toTz: String, baggage: String, flwRef: String, paystackRef: String, txRef: { type: String, unique: true, sparse: true }, amount: Number, createdAt: String, _fixedV8: Boolean
+         fromTz: String, toTz: String, baggage: String, cabinBaggage: String, meal: String, seq: String, flwRef: String, paystackRef: String, txRef: { type: String, unique: true, sparse: true }, amount: Number, createdAt: String, _fixedV8: Boolean
        }, { _id: false, strict: false });
        BookingModel = mongoose.model('Booking', schema);
       const paymentIntentSchema = new mongoose.Schema({ txRef: { type: String, unique: true }, order: mongoose.Schema.Types.Mixed, createdAt: Date }, { versionKey: false });
@@ -130,7 +145,7 @@ async function initDB(){
  {code:"OXB", city:"Bissau", country:"Guinea-Bissau", name:"Osvaldo Vieira", tz:"Africa/Bissau", lat:11.894, lon:-15.653},
  {code:"GEO", city:"Georgetown", country:"Guyana", name:"Cheddi Jagan", tz:"America/Guyana", lat:6.498, lon:-58.254},
  {code:"PAP", city:"Port-au-Prince", country:"Haiti", name:"Toussaint Louverture", tz:"America/Port-au-Prince", lat:18.58, lon:-72.292},
- {code:"FCO", city:"Rome", country:"Holy See", name:"Fiumicino", tz:"Europe/Rome", lat:41.8, lon:12.238},
+ {code:"FCO", city:"Rome", country:"Italy", name:"Fiumicino", tz:"Europe/Rome", lat:41.8, lon:12.238},
  {code:"XPL", city:"Comayagua", country:"Honduras", name:"Palmerola", tz:"America/Tegucigalpa", lat:14.382, lon:-87.621},
  {code:"BUD", city:"Budapest", country:"Hungary", name:"Ferenc Liszt", tz:"Europe/Budapest", lat:47.439, lon:19.261},
  {code:"KEF", city:"Reykjavik", country:"Iceland", name:"Keflavik", tz:"Atlantic/Reykjavik", lat:63.985, lon:-22.605},
@@ -140,7 +155,6 @@ async function initDB(){
  {code:"BGW", city:"Baghdad", country:"Iraq", name:"Baghdad Intl", tz:"Asia/Baghdad", lat:33.262, lon:44.234},
  {code:"DUB", city:"Dublin", country:"Ireland", name:"Dublin", tz:"Europe/Dublin", lat:53.421, lon:-6.27},
  {code:"TLV", city:"Tel Aviv", country:"Israel", name:"Ben Gurion", tz:"Asia/Jerusalem", lat:32.011, lon:34.886},
- {code:"FCO", city:"Rome", country:"Italy", name:"Fiumicino", tz:"Europe/Rome", lat:41.8, lon:12.238},
  {code:"KIN", city:"Kingston", country:"Jamaica", name:"Norman Manley", tz:"America/Jamaica", lat:17.935, lon:-76.787},
  {code:"NRT", city:"Tokyo", country:"Japan", name:"Narita", tz:"Asia/Tokyo", lat:35.764, lon:140.386},
  {code:"AMM", city:"Amman", country:"Jordan", name:"Queen Alia", tz:"Asia/Amman", lat:31.722, lon:35.993},
@@ -155,7 +169,7 @@ async function initDB(){
  {code:"MSU", city:"Maseru", country:"Lesotho", name:"Moshoeshoe I", tz:"Africa/Maseru", lat:-29.462, lon:27.552},
  {code:"ROB", city:"Monrovia", country:"Liberia", name:"Roberts Intl", tz:"Africa/Monrovia", lat:6.233, lon:-10.362},
  {code:"MJI", city:"Tripoli", country:"Libya", name:"Mitiga", tz:"Africa/Tripoli", lat:32.894, lon:13.276},
- {code:"ZRH", city:"Vaduz", country:"Liechtenstein", name:"Zurich", tz:"Europe/Zurich", lat:47.464, lon:8.549},
+ {code:"ZRH", city:"Zurich", country:"Switzerland", name:"Zurich", tz:"Europe/Zurich", lat:47.464, lon:8.549},
  {code:"VNO", city:"Vilnius", country:"Lithuania", name:"Vilnius", tz:"Europe/Vilnius", lat:54.634, lon:25.285},
  {code:"LUX", city:"Luxembourg", country:"Luxembourg", name:"Luxembourg", tz:"Europe/Luxembourg", lat:49.626, lon:6.211},
  {code:"TNR", city:"Antananarivo", country:"Madagascar", name:"Ivato", tz:"Indian/Antananarivo", lat:-19.839, lon:47.478},
@@ -190,7 +204,6 @@ async function initDB(){
  {code:"MCT", city:"Muscat", country:"Oman", name:"Muscat Intl", tz:"Asia/Muscat", lat:23.593, lon:58.284},
  {code:"ISB", city:"Islamabad", country:"Pakistan", name:"Islamabad Intl", tz:"Asia/Karachi", lat:33.549, lon:72.825},
  {code:"ROR", city:"Koror", country:"Palau", name:"Roman Tmetuchl", tz:"Pacific/Palau", lat:7.367, lon:134.544},
- {code:"TLV", city:"Ramallah", country:"Palestine State", name:"Ben Gurion", tz:"Asia/Hebron", lat:31.5, lon:35.0},
  {code:"PTY", city:"Panama City", country:"Panama", name:"Tocumen", tz:"America/Panama", lat:9.071, lon:-79.383},
  {code:"POM", city:"Port Moresby", country:"Papua New Guinea", name:"Jacksons", tz:"Pacific/Port_Moresby", lat:-9.443, lon:147.22},
  {code:"ASU", city:"Asuncion", country:"Paraguay", name:"Silvio Pettirossi", tz:"America/Asuncion", lat:-25.24, lon:-57.519},
@@ -226,7 +239,6 @@ async function initDB(){
  {code:"KRT", city:"Khartoum", country:"Sudan", name:"Khartoum Intl", tz:"Africa/Khartoum", lat:15.589, lon:32.553},
  {code:"PBM", city:"Paramaribo", country:"Suriname", name:"Johan Pengel", tz:"America/Paramaribo", lat:5.452, lon:-55.187},
  {code:"ARN", city:"Stockholm", country:"Sweden", name:"Arlanda", tz:"Europe/Stockholm", lat:59.651, lon:17.918},
- {code:"ZRH", city:"Zurich", country:"Switzerland", name:"Zurich", tz:"Europe/Zurich", lat:47.464, lon:8.549},
  {code:"DAM", city:"Damascus", country:"Syria", name:"Damascus Intl", tz:"Asia/Damascus", lat:33.411, lon:36.512},
  {code:"DYU", city:"Dushanbe", country:"Tajikistan", name:"Dushanbe", tz:"Asia/Dushanbe", lat:38.543, lon:68.825},
  {code:"DAR", city:"Dar es Salaam", country:"Tanzania", name:"Julius Nyerere", tz:"Africa/Dar_es_Salaam", lat:-6.875, lon:39.202},
@@ -243,7 +255,7 @@ async function initDB(){
  {code:"KBP", city:"Kyiv", country:"Ukraine", name:"Boryspil", tz:"Europe/Kiev", lat:50.345, lon:30.894},
  {code:"DXB", city:"Dubai", country:"United Arab Emirates", name:"Dubai Intl", tz:"Asia/Dubai", lat:25.253, lon:55.365},
  {code:"LHR", city:"London", country:"United Kingdom", name:"Heathrow", tz:"Europe/London", lat:51.47, lon:-0.454},
- {code:"JFK", city:"New York", country:"United States of America", name:"JFK", tz:"America/New_York", lat:40.641, lon:-73.778},
+ {code:"JFK", city:"New York", country:"USA", name:"JFK", tz:"America/New_York", lat:40.641, lon:-73.778},
  {code:"MVD", city:"Montevideo", country:"Uruguay", name:"Carrasco", tz:"America/Montevideo", lat:-34.838, lon:-56.03},
  {code:"TAS", city:"Tashkent", country:"Uzbekistan", name:"Tashkent Intl", tz:"Asia/Tashkent", lat:41.257, lon:69.281},
  {code:"VLI", city:"Port Vila", country:"Vanuatu", name:"Bauerfield", tz:"Pacific/Efate", lat:-17.699, lon:168.319},
@@ -284,11 +296,10 @@ async function initDB(){
  {code:"MHT", city:"Manchester", country:"USA", name:"Manchester Boston Regional", tz:"America/New_York", lat:42.934, lon:-71.435},
  {code:"EWR", city:"Newark", country:"USA", name:"Newark Liberty", tz:"America/New_York", lat:40.692, lon:-74.168},
  {code:"ABQ", city:"Albuquerque", country:"USA", name:"Albuquerque Intl Sunport", tz:"America/Denver", lat:35.04, lon:-106.609},
- {code:"JFK", city:"New York", country:"USA", name:"JFK", tz:"America/New_York", lat:40.641, lon:-73.778},
  {code:"LGA", city:"New York", country:"USA", name:"LaGuardia", tz:"America/New_York", lat:40.777, lon:-73.872},
  {code:"CLT", city:"Charlotte", country:"USA", name:"Charlotte Douglas", tz:"America/New_York", lat:35.214, lon:-80.943},
  {code:"FAR", city:"Fargo", country:"USA", name:"Hector Intl", tz:"America/Chicago", lat:46.92, lon:-96.815},
- {code:"CMH", city:"Columbus", country:"USA", name:"John Glenn Columbus", tz:"America/New_York", lat:33.0, lon:-82.891},
+ {code:"CMH", city:"Columbus", country:"USA", name:"John Glenn Columbus", tz:"America/New_York", lat:39.998, lon:-82.891},
  {code:"OKC", city:"Oklahoma City", country:"USA", name:"Will Rogers Intl", tz:"America/Chicago", lat:35.393, lon:-97.6},
  {code:"PDX", city:"Portland", country:"USA", name:"Portland Intl", tz:"America/Los_Angeles", lat:45.588, lon:-122.597},
  {code:"PHL", city:"Philadelphia", country:"USA", name:"Philadelphia Intl", tz:"America/New_York", lat:39.871, lon:-75.241},
@@ -306,7 +317,6 @@ async function initDB(){
  {code:"JAC", city:"Jackson", country:"USA", name:"Jackson Hole", tz:"America/Denver", lat:43.607, lon:-110.737},
  {code:"DCA", city:"Arlington", country:"USA", name:"Ronald Reagan Washington National", tz:"America/New_York", lat:38.851, lon:-77.037},
  {code:"IAD", city:"Arlington", country:"USA", name:"Washington Dulles Intl", tz:"America/New_York", lat:38.953, lon:-77.456},
- {code:"BWI", city:"Arlington", country:"USA", name:"Baltimore Washington Intl", tz:"America/New_York", lat:39.177, lon:-76.668},
  {code:"HEF", city:"Arlington", country:"USA", name:"Manassas Regional", tz:"America/New_York", lat:38.721, lon:-77.515},
  ];
  function haversine(lat1, lon1, lat2, lon2){ const R=6371; const dLat=(lat2-lat1)*Math.PI/180; const dLon=(lon2-lon1)*Math.PI/180; const a=Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2; return 2*R*Math.asin(Math.sqrt(a)); }
@@ -325,8 +335,12 @@ async function initDB(){
    return {durationMins, distanceKm:Math.round(dist), aircraft};
  }
  function genCode(p){return p+'-'+Math.random().toString(36).substring(2,7).toUpperCase()}
- function findAirport(c){return AIRPORTS.find(a=>a.code===c.toUpperCase())||{code:c.toUpperCase(), city:c, country:"", name:"Intl", tz:"UTC", lat:0, lon:0}}
- function isAuthenticated(req){ const cookie = req.headers.cookie || ''; return cookie.includes('admin_auth=Skylink1824'); }
+ function findAirport(c){const code=String(c || '').trim().toUpperCase();return AIRPORTS.find(a=>a.code===code)||{code, city:code, country:"", name:"Intl", tz:"UTC", lat:0, lon:0}}
+ function isAuthenticated(req){
+  const cookie = req.headers.cookie || '';
+  const match = cookie.match(/(?:^|;\s*)admin_auth=([^;]+)/);
+  return !!(match && verifyAdminToken(decodeURIComponent(match[1])));
+}
 
 // === REAL TIMEZONE FIX - ONLY THIS IS NEW - 100% REAL ===
  function wallTimeToUTC(wallStr, tz){
@@ -334,7 +348,29 @@ async function initDB(){
      const dt = DateTime.fromISO(wallStr, { zone: tz });
      if(dt.isValid) return dt.toUTC().toJSDate();
    }
-   return new Date(wallStr);
+   // Native Intl fallback: interpret datetime-local wall-clock fields in the airport timezone.
+   const match = String(wallStr || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/);
+   if(!match) return new Date(wallStr);
+   const [, ys, mos, ds, hs, mis, ss='00'] = match;
+   const targetUtc = Date.UTC(Number(ys), Number(mos)-1, Number(ds), Number(hs), Number(mis), Number(ss));
+   let guess = targetUtc;
+   try{
+     const formatter = new Intl.DateTimeFormat('en-GB', {
+       timeZone: tz || 'UTC', year:'numeric', month:'2-digit', day:'2-digit',
+       hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'
+     });
+     for(let i=0;i<4;i++){
+       const parts = Object.fromEntries(formatter.formatToParts(new Date(guess)).map(p=>[p.type,p.value]));
+       const representedUtc = Date.UTC(Number(parts.year), Number(parts.month)-1, Number(parts.day),
+         Number(parts.hour), Number(parts.minute), Number(parts.second));
+       const adjustment = targetUtc - representedUtc;
+       guess += adjustment;
+       if(adjustment === 0) break;
+     }
+     return new Date(guess);
+   }catch(e){
+     return new Date(wallStr);
+   }
  }
  function formatRealInTz(isoStr, tz){
    try{
@@ -372,8 +408,18 @@ async function initDB(){
 initDB();
 
 app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;background:#0f2e6d;display:flex;justify-content:center;align-items:center;height:100vh;font-family:Arial}.card{background:#fff;padding:30px;border-radius:16px;width:100%;max-width:360px;box-shadow:0 10px 40px rgba(0,0,0,.3)}input{width:100%;padding:13px;border-radius:10px;border:1.5px solid #e2e8f0;margin-top:12px;box-sizing:border-box;font-size:14px}button{width:100%;background:#0f2e6d;color:#fff;padding:13px;border-radius:10px;border:none;font-weight:900;margin-top:14px;cursor:pointer}</style></head><body><div class="card"><div style="text-align:center;font-weight:900;font-size:20px">✈️ SKYLINK ADMIN</div><div style="text-align:center;font-size:11px;color:#64748b;margin-top:6px;letter-spacing:1px">ADMIN LOGIN ONLY</div><form method="POST" action="/api/admin-login"><input type="password" name="password" placeholder="Enter admin password" required><button type="submit">Login →</button></form></div></body></html>`);});
- app.post('/api/admin-login', (req,res)=>{ const pass = req.body.password || ''; if(pass === ADMIN_PASSWORD){ res.setHeader('Set-Cookie', 'admin_auth=Skylink1824; Path=/; Max-Age=86400; HttpOnly'); res.redirect('/skylink-admin-gospel-2024'); } else { res.send('<script>alert("Wrong password"); location.href="/skylink-admin-login"</script>'); } });
- app.get('/skylink-admin-logout', (req,res)=>{ res.setHeader('Set-Cookie', 'admin_auth=; Path=/; Max-Age=0'); res.redirect('/skylink-admin-login'); });
+ app.post('/api/admin-login', (req,res)=>{
+    const pass = req.body.password || '';
+    if(ADMIN_PASSWORD && typeof pass === 'string' && Buffer.byteLength(pass) === Buffer.byteLength(ADMIN_PASSWORD) && crypto.timingSafeEqual(
+      Buffer.from(pass), Buffer.from(ADMIN_PASSWORD)
+    )){
+      const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+      res.setHeader('Set-Cookie', 'admin_auth=' + encodeURIComponent(createAdminToken()) + '; Path=/; Max-Age=86400; HttpOnly; SameSite=Strict' + secure);
+      return res.redirect('/skylink-admin-gospel-2024');
+    }
+    res.send('<script>alert("Wrong password"); location.href="/skylink-admin-login"</script>');
+  });
+ app.get('/skylink-admin-logout', (req,res)=>{ res.setHeader('Set-Cookie', 'admin_auth=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict'); res.redirect('/skylink-admin-login'); });
  app.get('/airlines', (req,res)=>{
    const aj = JSON.stringify(AIRPORTS);
    const pk = process.env.FLW_PUBLIC_KEY || process.env.FLUTTERWAVE_PUBLIC_KEY || '';
@@ -413,8 +459,10 @@ app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="v
  <label>Departure Date & Time *</label><input type="datetime-local" id="depart" required>
  <label>Baggage Allowance *</label><select id="baggage" required oninvalid="this.setCustomValidity('Please select baggage allowance')" onchange="this.setCustomValidity('')">
  <option value="" selected disabled>Select baggage</option>
- <option value="15KG">15KG</option><option value="20KG">20KG</option><option value="23KG">23KG</option><option value="30KG">30KG</option><option value="32KG">32KG</option><option value="40KG">40KG</option><option value="50KG">50KG</option>
+ <option value="15KG">15KG</option><option value="20KG">20KG</option><option value="23KG">23KG</option><option value="30KG">30KG</option><option value="32KG">32KG</option><option value="40KG">40KG</option><option value="46KG (2x23KG)">46KG (2x23KG)</option><option value="50KG">50KG</option>
  </select>
+ <label>Cabin Baggage *</label><select id="cabinBaggage" required><option value="7KG" selected>7KG</option></select>
+ <label>Meal Preference *</label><select id="meal" required><option value="STANDARD MEAL">STANDARD MEAL</option><option value="VEGETARIAN MEAL">VEGETARIAN MEAL</option><option value="SPECIAL MEAL">SPECIAL MEAL</option></select>
  <label>Flight Class *</label><select id="flightClass" required oninvalid="this.setCustomValidity('Please select flight class')" onchange="this.setCustomValidity('')">
  <option value="" selected disabled>Select class</option>
  <option value="ECONOMY">ECONOMY</option><option value="PREMIUM ECONOMY">PREMIUM ECONOMY</option><option value="BUSINESS">BUSINESS</option><option value="FIRST CLASS">FIRST CLASS</option>
@@ -449,23 +497,25 @@ app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="v
    document.getElementById(t+"-suggest").style.display="none";
  }
  function goToPayment(e){
-   e.preventDefault();
-   const name=document.getElementById("pname").value.trim();
-   const email=document.getElementById("email").value.trim();
-   const from=document.getElementById("from").dataset.code||document.getElementById("from").value.split(" ")[0].toUpperCase();
-   const to=document.getElementById("to").dataset.code||document.getElementById("to").value.split(" ")[0].toUpperCase();
-   const depart=document.getElementById("depart").value;
-   const baggage=document.getElementById("baggage").value;
-   const flightClass=document.getElementById("flightClass").value;
-   if(!name||!email||!from||!to||!depart){alert("Fill all fields");return}
-   if(!baggage){alert("Please select baggage allowance");return}
-   if(!flightClass){alert("Please select flight class");return}
-   pendingPayload={name,email,from,to,depart,baggage,class:flightClass};
-   document.getElementById("summary").innerHTML="<b>Passenger:</b> "+name+"<br><b>Route:</b> "+from+" → "+to+"<br><b>Departure:</b> "+new Date(depart).toLocaleString()+"<br><b>Amount:</b> NGN 2,150";
-   document.getElementById("step1").style.display="none";
-   document.getElementById("step2").style.display="block";
- }
- function backToForm(){document.getElementById("step2").style.display="none";document.getElementById("step1").style.display="block";}
+    e.preventDefault();
+    const name=document.getElementById("pname").value.trim();
+    const email=document.getElementById("email").value.trim();
+    const from=document.getElementById("from").dataset.code||document.getElementById("from").value.split(" ")[0].toUpperCase();
+    const to=document.getElementById("to").dataset.code||document.getElementById("to").value.split(" ")[0].toUpperCase();
+    const depart=document.getElementById("depart").value;
+    const baggage=document.getElementById("baggage").value;
+    const cabinBaggage=document.getElementById("cabinBaggage").value;
+    const meal=document.getElementById("meal").value;
+    const flightClass=document.getElementById("flightClass").value;
+    if(!name||!email||!from||!to||!depart){alert("Fill all fields");return}
+    if(!baggage||!cabinBaggage||!meal){alert("Select baggage and meal options");return}
+    if(!flightClass){alert("Please select flight class");return}
+    pendingPayload={name,email,from,to,depart,baggage,cabinBaggage,meal,class:flightClass};
+    document.getElementById("summary").innerHTML="<b>Passenger:</b> "+name+"<br><b>Route:</b> "+from+" → "+to+"<br><b>Departure:</b> "+new Date(depart).toLocaleString()+"<br><b>Checked baggage:</b> "+baggage+"<br><b>Cabin baggage:</b> "+cabinBaggage+"<br><b>Meal:</b> "+meal+"<br><b>Class:</b> "+flightClass+"<br><b>Amount:</b> NGN 2,150";
+    document.getElementById("step1").style.display="none";
+    document.getElementById("step2").style.display="block";
+  }
+  function backToForm(){document.getElementById("step2").style.display="none";document.getElementById("step1").style.display="block";}
  function payWithFlutterwave(){
   var btn=document.getElementById("payBtn");
   if(!FLW_PUBLIC_KEY){ alert("Live Flutterwave keys missing on server. Check Render env."); return; }
@@ -493,18 +543,21 @@ app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="v
  }
  app.post('/api/payment-intent', async (req,res)=>{
    if(!liveFlutterwaveConfigured()) return res.status(503).json({error:'Live Flutterwave keys or MongoDB payment storage are not ready on the server.'});
-   const {name,email,from,to,depart,baggage,class:flightClass}=req.body || {};
-   const allowedBaggage=['15KG','20KG','23KG','30KG','32KG','40KG','50KG'];
+   const {name,email,from,to,depart,baggage,cabinBaggage,meal,class:flightClass}=req.body || {};
+   const allowedBaggage=['15KG','20KG','23KG','30KG','32KG','40KG','46KG (2x23KG)','50KG'];
+    const allowedMeals=['STANDARD MEAL','VEGETARIAN MEAL','SPECIAL MEAL'];
    const allowedClasses=['ECONOMY','PREMIUM ECONOMY','BUSINESS','FIRST CLASS'];
    if(typeof name !== 'string' || !name.trim() || typeof email !== 'string' || !email.includes('@') || typeof from !== 'string' || typeof to !== 'string' || typeof depart !== 'string' || !depart.trim()){
      return res.status(400).json({error:'Please provide valid passenger, route, email and departure details.'});
    }
-   if(typeof baggage !== 'string' || !allowedBaggage.includes(baggage)) return res.status(400).json({error:'Please select baggage allowance.'});
+   if(typeof baggage !== 'string' || !allowedBaggage.includes(baggage)) return res.status(400).json({error:'Please select checked baggage allowance.'});
+    if(cabinBaggage !== '7KG') return res.status(400).json({error:'Cabin baggage allowance must be 7KG.'});
+    if(typeof meal !== 'string' || !allowedMeals.includes(meal)) return res.status(400).json({error:'Please select a valid meal preference.'});
    if(typeof flightClass !== 'string' || !allowedClasses.includes(flightClass)) return res.status(400).json({error:'Please select flight class.'});
    const fromA=findAirport(from),toA=findAirport(to);
    if(!fromA || !toA || fromA.code === toA.code) return res.status(400).json({error:'Please select two valid, different airports.'});
    const tx_ref='SKY-'+crypto.randomBytes(18).toString('hex').toUpperCase();
-   const intentRecord={txRef:tx_ref,order:{name:name.trim(),email:email.trim().toLowerCase(),from:fromA.code,to:toA.code,depart,baggage,class:flightClass},createdAt:new Date()};
+   const intentRecord={txRef:tx_ref,order:{name:name.trim(),email:email.trim().toLowerCase(),from:fromA.code,to:toA.code,depart,baggage,cabinBaggage,meal,class:flightClass},createdAt:new Date()};
    try{
      await PaymentIntentModel.create(intentRecord);
      const secretKey = process.env.FLW_SECRET_KEY || process.env.FLUTTERWAVE_SECRET_KEY;
@@ -583,6 +636,7 @@ app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="v
      if(!fromA || !toA) return res.status(400).json({error:'The booking details are invalid.'});
      const tracking='TRK-'+crypto.randomBytes(5).toString('hex').toUpperCase();
      const booking=genCode('SKY');
+     const seq=String(crypto.randomInt(1,1000)).padStart(3,'0');
      const flight='SKY-'+Math.floor(100+Math.random()*899);
      const gate='G'+Math.floor(10+Math.random()*90);
      const terminal='T'+Math.floor(1+Math.random()*3);
@@ -590,7 +644,7 @@ app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="v
      const departDate=wallTimeToUTC(order.depart,fromA.tz);
      const details=getFlightDetails(fromA.code,toA.code);
      const arriveDate=new Date(departDate.getTime()+details.durationMins*60000);
-     const rec={booking,tracking,name:order.name.toUpperCase(),email:order.email,from:fromA.code,fromFull:fromA.code+' - '+fromA.city+', '+fromA.country+' ('+fromA.name+')',to:toA.code,toFull:toA.code+' - '+toA.city+', '+toA.country+' ('+toA.name+')',flight,gate,terminal,seat,class:order.class,departISO:departDate.toISOString(),arriveISO:arriveDate.toISOString(),durationMins:details.durationMins,distanceKm:details.distanceKm,aircraft:details.aircraft,fromTz:fromA.tz,toTz:toA.tz,baggage:order.baggage,flwRef:payment.flw_ref || id,paystackRef:payment.flw_ref || id,txRef:tx_ref,amount:FLW_AMOUNT,createdAt:new Date().toISOString(),_fixedV8:true};
+     const rec={booking,tracking,name:order.name.toUpperCase(),email:order.email,from:fromA.code,fromFull:fromA.code+' - '+fromA.city+', '+fromA.country+' ('+fromA.name+')',to:toA.code,toFull:toA.code+' - '+toA.city+', '+toA.country+' ('+toA.name+')',flight,gate,terminal,seat,class:order.class,departISO:departDate.toISOString(),arriveISO:arriveDate.toISOString(),durationMins:details.durationMins,distanceKm:details.distanceKm,aircraft:details.aircraft,fromTz:fromA.tz,toTz:toA.tz,baggage:order.baggage,cabinBaggage:order.cabinBaggage||'7KG',meal:order.meal||'STANDARD MEAL',seq,flwRef:payment.flw_ref || id,paystackRef:payment.flw_ref || id,txRef:tx_ref,amount:FLW_AMOUNT,createdAt:new Date().toISOString(),_fixedV8:true};
      await savePerm(tracking,rec);
      await PaymentIntentModel.deleteOne({txRef:tx_ref});
      return res.json({boardingUrl:'/boarding-pass?code='+tracking});
@@ -609,30 +663,52 @@ app.get('/skylink-admin-login', (req,res)=>{ res.send(`<html><head><meta name="v
    res.send(`<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>SKYLINK Admin</title><style>body{margin:0;font-family:Inter,Arial;background:#f1f5f9}.header{background:#0f2e6d;color:#fff;padding:20px 24px;display:flex;justify-content:space-between;align-items:center}.card{max-width:1200px;margin:20px auto;background:#fff;border-radius:16px;box-shadow:0 4px 20px rgba(0,0,0,.06);overflow:hidden;border:1px solid #e2e8f0}.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;padding:20px}.stat{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px}.stat h3{margin:0;font-size:11px;color:#64748b}.stat p{margin:6px 0 0;font-size:22px;font-weight:900}.table-wrap{overflow:auto} table{width:100%;border-collapse:collapse;min-width:900px} th{background:#f8fafc;text-align:left;padding:12px 14px;font-size:11px;color:#64748b;border-bottom:2px solid #e2e8f0} a.logout{background:#ef4444;color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;font-weight:800;font-size:12px}</style></head><body><div class="header"><div><div style="font-weight:900;font-size:20px">✈️ SKYLINK AIRLINES - ADMIN</div><div style="font-size:11px;opacity:0.8">Real Money Dashboard - Private</div></div><div><a class="logout" href="/skylink-admin-logout">Logout</a></div></div><div class="card"><div class="stats"><div class="stat"><h3>TOTAL BOOKINGS</h3><p>${all.length}</p></div><div class="stat"><h3>TOTAL REVENUE</h3><p style="color:#16a34a">NGN ${total.toLocaleString()}</p></div><div class="stat"><h3>TODAY</h3><p>${today}</p></div></div><div style="padding:0 20px 10px;font-weight:900">All Bookings - Flutterwave Verified</div><div class="table-wrap"><table><tr><th>BOOKING</th><th>TRACKING</th><th>PASSENGER</th><th>ROUTE</th><th>AMOUNT</th><th>FLUTTERWAVE REF</th><th>DATE</th><th>ACTION</th></tr>${rows || '<tr><td colspan=8 style="padding:40px;text-align:center;color:#94a3b8">No bookings yet</td></tr>'}</table></div></div></body></html>`);
  });
 
+function stableSeqForBooking(b){
+  const source=String((b && (b.booking || b.tracking)) || 'SKYLINK-BOOKING');
+  const digest=crypto.createHash('sha256').update(source).digest();
+  return String((digest.readUInt32BE(0) % 999) + 1).padStart(3,'0');
+}
+function applyTicketDefaults(b){
+  if(!b) return b;
+  let changed=false;
+  if(!b.baggage){b.baggage='23KG';changed=true;}
+  if(!b.cabinBaggage){b.cabinBaggage='7KG';changed=true;}
+  if(!b.meal){b.meal='STANDARD MEAL';changed=true;}
+  if(!/^\d{3}$/.test(String(b.seq || ''))){b.seq=stableSeqForBooking(b);changed=true;}
+  if(changed && b.tracking) savePerm(b.tracking,b);
+  return b;
+}
+
 app.get('/boarding-pass', async (req,res)=>{
    const code=req.query.code;let b=bookings.get(code);
    if(!b && BookingModel){try{const doc=await BookingModel.findOne({$or:[{tracking:code},{booking:code}]});if(doc)b=doc.toObject()}catch(e){}}
    if(!b){try{const obj=JSON.parse(fs.readFileSync(DATA_FILE,'utf8')||'{}');b=obj[code]}catch(e){}}
    if(!b){return res.send('<h2 style="font-family:Arial;text-align:center;margin-top:50px">Boarding Pass Not Found</h2>');}
    b = migrateOldBookingToReal(b);
+   b = applyTicketDefaults(b);
    let qr=''; if(QRCode){ try{ qr=await QRCode.toDataURL('https://'+req.get('host')+'/track?code='+b.tracking); }catch(e){} }
    const host = req.get('host');
    const trackLink = 'https://'+host+'/track?code='+b.tracking;
    const durH = b.durationMins? Math.floor(b.durationMins/60) : 8;
    const durM = b.durationMins? b.durationMins%60 : 0;
-   const departStr = formatRealInTz(b.departISO, b.fromTz);
-   const arriveStr = formatRealInTz(b.arriveISO, b.toTz);
+    const departDateBP=new Date(b.departISO), arriveDateBP=new Date(b.arriveISO);
+    const boardingDateBP=new Date(departDateBP.getTime()-45*60000);
+    const timeBP=(d,tz)=>{try{return d.toLocaleTimeString('en-US',{timeZone:tz||'UTC',hour:'2-digit',minute:'2-digit',hour12:true});}catch(e){return d.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:true});}};
+    const dateBP=(d,tz)=>{try{return d.toLocaleDateString('en-GB',{timeZone:tz||'UTC'});}catch(e){return d.toLocaleDateString('en-GB');}};
+    const departTimeBP=timeBP(departDateBP,b.fromTz), arriveTimeBP=timeBP(arriveDateBP,b.toTz), boardingTimeBP=timeBP(boardingDateBP,b.fromTz);
+    const departStr=dateBP(departDateBP,b.fromTz)+' · '+departTimeBP+' · '+b.fromTz;
+    const arriveStr=dateBP(arriveDateBP,b.toTz)+' · '+arriveTimeBP+' · '+b.toTz;
    const realDetailsBP = getFlightDetails(b.from, b.to);
-   const aircraft = realDetailsBP.aircraft;
+   const aircraft = b.aircraft || realDetailsBP.aircraft;
    const distance = (b.distanceKm || realDetailsBP.distanceKm) + " km";
    const qrHtml = qr? '<img src="' + qr + '">' : '<div style="width:180px;height:180px;background:#f3f4f6;display:flex;align-items:center;justify-content:center">QR</div>';
    const classDisplay = String(b.class || '').toUpperCase() === 'BUSINESS' ? 'BUSINESS CLASS' : String(b.class || '').toUpperCase();
-   const seqDigits = (String(b.tracking || '').replace(/\D/g, '') || String(b.booking || '').replace(/\D/g, '')).slice(-3) || String(b.booking || '').slice(-3);
+   const seqDigits = String(b.seq || stableSeqForBooking(b)).padStart(3,'0').slice(-3);
    const barcodeText = String(b.tracking || b.booking || '');
    const barcodeBits = '0000' + Array.from(barcodeText).map(ch => ch.charCodeAt(0).toString(2).padStart(8, '0')).join('0') + '0000';
    const barcodeBars = Array.from(barcodeBits).map((bit, i) => bit === '1' ? '<rect x="' + (i * 2) + '" y="0" width="2" height="34"/>' : '').join('');
    const barcodeSvg = '<svg class="barcode-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + (barcodeBits.length * 2) + ' 42" role="img" aria-label="Barcode for ' + barcodeText + '"><rect width="100%" height="100%" fill="#fff"/>' + barcodeBars + '<text x="50%" y="41" text-anchor="middle" font-size="0"> ' + barcodeText + ' </text></svg>';
-   res.send(`<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Boarding Pass ${b.booking}</title><script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script><style>
+   res.send(`<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Boarding Pass ${b.booking}</title><script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"><\/script><style>
    *{box-sizing:border-box}
    html,body{margin:0;padding:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif}
    .wrap{width:100%;min-height:100vh;background:#f1f5f9;display:flex;flex-direction:column;align-items:center;padding:12px}
@@ -643,23 +719,24 @@ app.get('/boarding-pass', async (req,res)=>{
    .header h1 span{color:#facc15}
    .header-right{font-size:8px;opacity:.9;text-align:right;line-height:1.3;white-space:nowrap;letter-spacing:1px}
    .header-sub{font-size:7px;letter-spacing:.55px;opacity:.85;margin-top:3px}
-   .content{padding:12px;display:grid;grid-template-columns:minmax(0,60%) minmax(0,40%);gap:10px;background:#fff;align-items:stretch}
-   .main-col{min-width:0;display:flex;flex-direction:column}
+   .content{padding:12px;display:grid;grid-template-columns:minmax(0,1.62fr) minmax(190px,1fr);gap:10px;background:#fff;align-items:stretch}
+   .main-col{min-width:0;display:flex;flex-direction:column}.flight-grid>div,.route-grid>div,.departure-block>div{min-width:0}
    .label{font-size:8px;color:#64748b;font-weight:800;letter-spacing:.45px;text-transform:uppercase;margin-top:10px;white-space:nowrap}
    .value{font-size:11px;font-weight:800;color:#111827;margin-top:2px;line-height:1.18;overflow-wrap:anywhere}
-   .big-name{font-size:14px;font-weight:900;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+   .big-name{font-size:14px;font-weight:900;text-transform:uppercase;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:normal;line-height:1.12;}
    .route-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:5px}
-   .route-value{font-size:10px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-   .flight-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:7px}
+   .route-value{font-size:clamp(9px,1.5vw,11px);line-height:1.25;white-space:normal;overflow-wrap:anywhere;min-height:28px}
+   .flight-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:7px}
    .class-pill{display:inline-flex;align-items:center;justify-content:center;max-width:100%;width:max-content;padding:4px 7px;border-radius:5px;background:#0f2e6d;color:#fff;font-size:clamp(5px,1.2vw,8px);font-weight:900;letter-spacing:0;white-space:nowrap;flex-wrap:nowrap;line-height:1.1}
-   .status-green{color:#16a34a;font-weight:900;font-size:9px;white-space:nowrap;overflow:visible}
+   .status-green{color:#16a34a;font-weight:900;font-size:10px;white-space:normal;overflow-wrap:anywhere}
    .departure-block{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px;padding-top:8px;border-top:1px solid #e5e7eb}
    .departure-block .value{font-size:9px;line-height:1.25}
-   .staff-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:12px;padding-top:0}
+   .staff-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px;padding-top:0}
    .staff-cell{background:#f1f5f9;border-radius:5px;padding:6px 5px;min-width:0}
    .staff-cell .label{margin:0;font-size:7px}
-   .staff-cell .value{font-size:13px;font-weight:900;white-space:nowrap}
-   .right-col{min-width:0;border-left:1px dashed #cbd5e1;padding-left:10px;display:flex;flex-direction:column;align-items:stretch}
+   .staff-cell .value{font-size:14px;font-weight:900;white-space:normal;overflow-wrap:anywhere}
+   .details-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:9px}.detail-cell{background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:7px;min-width:0}.detail-cell .label{margin:0;font-size:7px}.detail-cell .value{font-size:10px;font-weight:900;line-height:1.25;overflow-wrap:anywhere}
+   .right-col{min-width:0;border-left:1px dashed #cbd5e1;padding-left:13px;display:flex;flex-direction:column;align-items:stretch;gap:8px}
    .qr-box{border:1px solid #d1d5db;border-radius:9px;padding:7px;text-align:center;background:#fff}
    .qr-box img{display:block;width:100%;max-width:116px;height:auto;margin:0 auto}.qr-box>div{width:100%!important;height:100px!important;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:10px}
    .qr-fallback{width:100%;height:100px;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:10px}
@@ -668,9 +745,9 @@ app.get('/boarding-pass', async (req,res)=>{
    .barcode-svg{display:block;width:100%;height:38px}
    .barcode-value{font-size:7px;font-weight:800;letter-spacing:.6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
    .perforation{border-top:1.5px dashed #9ca3af;margin:7px 0 6px;position:relative;text-align:center;color:#64748b;font-size:8px;font-weight:800;letter-spacing:1px;padding-top:4px;white-space:nowrap}
-   .stub{background:#f8fafc;border-radius:6px;padding:6px;font-size:8px;line-height:1.3;font-weight:800;min-width:0}
+   .stub{background:#f8fafc;border-radius:6px;padding:6px;font-size:8px;line-height:1.3;font-weight:800;min-width:0;overflow-wrap:anywhere}
    .stub-title{font-size:7px;letter-spacing:.7px;color:#0f2e6d;margin-bottom:4px}
-   .stub-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+   .stub-line{white-space:normal;overflow-wrap:anywhere;word-break:normal;margin-top:2px;min-width:0}
    .stub-class{display:inline-block;background:#0f2e6d;color:#fff;border-radius:3px;padding:2px 4px;font-size:7px;white-space:nowrap}.stub-qr{display:flex;justify-content:flex-end;margin-top:4px}.stub-qr img{display:block;width:42px;height:42px}.stub-qr>div{width:42px!important;height:42px!important;font-size:6px}
    .seq{font-size:7px;color:#64748b;text-align:right;margin-top:4px;white-space:nowrap}
    .boarding-notice{margin:0 12px 7px;padding:9px 11px;background:#FEF3C7;border:1px solid #F59E0B;border-radius:6px;color:#92400E;font-size:10px;font-weight:900;line-height:1.4}
@@ -678,9 +755,11 @@ app.get('/boarding-pass', async (req,res)=>{
    .bottom-bar{background:#0f2e6d;color:#cbd5e1;padding:6px 12px;font-size:7px;text-align:center;letter-spacing:.25px}
    .btn-area{width:100%;max-width:620px;padding:12px;display:flex;gap:8px;justify-content:center;background:transparent;margin-top:8px;flex-wrap:wrap}
    .btn-dl{background:#16a34a;color:#fff;border:none;padding:11px 16px;border-radius:8px;font-weight:900;cursor:pointer;font-size:13px}
+   .btn-pdf{background:#b91c1c;color:#fff;border:none;padding:11px 16px;border-radius:8px;font-weight:900;cursor:pointer;font-size:13px}
    .btn-tr{background:#0f2e6d;color:#fff;border:none;padding:11px 16px;border-radius:8px;font-weight:900;cursor:pointer;font-size:13px}
    .btn-cp{background:#fff;color:#0f2e6d;border:1.5px solid #0f2e6d;padding:11px 16px;border-radius:8px;font-weight:900;cursor:pointer;font-size:13px}
-   @media(max-width:420px){.content{padding:9px;gap:7px}.right-col{padding-left:7px}.value{font-size:10px}.big-name{font-size:12px}.route-value{font-size:9px}.label{font-size:7px}.class-pill{font-size:5.5px;padding:4px 3px}.staff-cell .value{font-size:11px}.qr-box{padding:5px}.stub{padding:5px}}
+   @media(max-width:520px){.content{padding:9px;grid-template-columns:minmax(0,1.45fr) minmax(132px,.9fr);gap:8px}.right-col{padding-left:8px}.label{font-size:7px}.value{font-size:9px}.big-name{font-size:12px}.route-value{font-size:8px}.flight-grid,.staff-row,.details-grid{gap:5px}.staff-cell{padding:6px 4px}.staff-cell .value{font-size:11px}.detail-cell{padding:5px}.detail-cell .value{font-size:8px}.qr-box{padding:5px}.stub{padding:6px}.stub-line{font-size:7px}}
+   @media(max-width:360px){.content{grid-template-columns:minmax(0,1.25fr) minmax(116px,.85fr);gap:6px}.right-col{padding-left:6px}.flight-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.details-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
    @media print{html,body,.wrap{background:#fff;padding:0}.ticket-outer{box-shadow:none;border:0;max-width:620px}.btn-area,#msg{display:none!important}}
    </style></head><body><div class="wrap"><div class="ticket-outer" id="ticketCapture"><div class="ticket">
    <div class="header"><div><h1>SKYLINK <span>AIRLINES</span></h1><div class="header-sub">OFFICIAL BOARDING PASS</div></div><div class="header-right">BOARDING PASS<br>SEQ ${seqDigits}</div></div>
@@ -690,8 +769,8 @@ app.get('/boarding-pass', async (req,res)=>{
        <div class="route-grid"><div><div class="label">FROM</div><div class="value route-value">${b.from} - ${findAirport(b.from).city}, ${findAirport(b.from).country}</div></div><div><div class="label">TO</div><div class="value route-value">${b.to} - ${findAirport(b.to).city}, ${findAirport(b.to).country}</div></div></div>
        <div class="flight-grid">
          <div><div class="label">FLIGHT</div><div class="value">${b.flight}</div></div>
-         <div><div class="label">DATE</div><div class="value">${new Date(b.departISO).toLocaleDateString('en-GB')}</div></div>
-         <div><div class="label">DEPARTURE TIME</div><div class="value" style="white-space:nowrap">${new Date(b.departISO).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:b.fromTz||'UTC'})}</div></div>
+         <div><div class="label">DATE</div><div class="value">${dateBP(departDateBP,b.fromTz)}</div></div>
+         <div><div class="label">DEPARTURE TIME</div><div class="value" style="white-space:nowrap">${departTimeBP}</div></div>
        </div>
        <div class="flight-grid">
          <div><div class="label">BOOKING REF</div><div class="value" style="font-size:9px;white-space:nowrap">${b.tracking}</div></div>
@@ -704,6 +783,14 @@ app.get('/boarding-pass', async (req,res)=>{
          <div class="staff-cell"><div class="label">TERMINAL</div><div class="value">${b.terminal}</div></div>
          <div class="staff-cell"><div class="label">SEAT</div><div class="value">${b.seat}</div></div>
        </div>
+       <div class="details-grid">
+         <div class="detail-cell"><div class="label">BOARDING TIME</div><div class="value">${boardingTimeBP}</div></div>
+         <div class="detail-cell"><div class="label">CHECKED BAGGAGE</div><div class="value">${b.baggage || '23KG'}</div></div>
+         <div class="detail-cell"><div class="label">CABIN BAGGAGE</div><div class="value">${b.cabinBaggage || '7KG'}</div></div>
+         <div class="detail-cell"><div class="label">MEAL</div><div class="value">${b.meal || 'STANDARD MEAL'}</div></div>
+         <div class="detail-cell"><div class="label">SEQ</div><div class="value">${seqDigits}</div></div>
+         <div class="detail-cell"><div class="label">FLIGHT CLASS</div><div class="value">${classDisplay}</div></div>
+       </div>
      </div>
      <div class="right-col">
        <div class="qr-box">${qrHtml}<div class="qr-caption">SCAN TO TRACK LIVE FLIGHT STATUS</div></div>
@@ -712,25 +799,33 @@ app.get('/boarding-pass', async (req,res)=>{
        <div class="stub">
          <div class="stub-title">BOARDING PASS STUB</div>
          <div class="stub-line">${b.name}</div>
-         <div class="stub-line">${b.from} → ${b.to}</div>
+         <div class="stub-line">${b.fromFull || b.from} → ${b.toFull || b.to}</div>
          <div class="stub-line">FLIGHT ${b.flight} · SEAT ${b.seat}</div>
+         <div class="stub-line">DATE ${dateBP(departDateBP,b.fromTz)} · DEP ${departTimeBP}</div>
+         <div class="stub-line">BOARDING ${boardingTimeBP}</div>
+         <div class="stub-line">GATE ${b.gate} · TERMINAL ${b.terminal}</div>
+         <div class="stub-line">CHECKED BAGGAGE ${b.baggage || '23KG'}</div>
+         <div class="stub-line">CABIN BAGGAGE ${b.cabinBaggage || '7KG'}</div>
          <div class="stub-line">CLASS <span class="stub-class">${classDisplay}</span></div>
+         <div class="stub-line">MEAL ${b.meal || 'STANDARD MEAL'}</div>
          <div class="stub-line">REF ${b.tracking}</div>
          <div class="stub-qr">${qrHtml}</div>
          <div class="seq">SEQ ${seqDigits}</div>
        </div>
      </div>
    </div>
-   <div class="boarding-notice">⚠ IMPORTANT: Present this boarding pass with valid ID at check-in counter 2 hours before departure. Boarding closes 45 mins before.</div>
+   <div class="boarding-notice">⚠ IMPORTANT: Present this boarding pass with valid ID at check-in counter 2 hours before departure. Boarding begins at the time shown. Gate closes 30 minutes before departure.</div>
    <div class="legal-notice">This is an official e-ticket issued by SKYLINK AIRLINES. Non-transferable. Subject to conditions of carriage.</div>
    <div class="bottom-bar">SKYLINK AIRLINES · AIRCRAFT ${aircraft} · ${distance} · DURATION ${durH}h ${durM.toString().padStart(2,'0')}m</div>
    </div></div>
-   <div class="btn-area"><button class="btn-dl" onclick="downloadHD()">Download Bright HD</button><button class="btn-tr" onclick="location.href='/track?code=${b.tracking}'">Live Track</button><button class="btn-cp" onclick="copyRobust('${trackLink}')">Copy Tracking Code</button></div><div id="msg" style="font-size:12px;font-weight:800;color:#16a34a;text-align:center;margin:8px;display:none"></div></div>
+   <div class="btn-area"><button class="btn-dl" onclick="downloadHD()">Download Image / PNG</button><button class="btn-pdf" onclick="downloadPDF()">Download PDF</button><button class="btn-tr" onclick="location.href='/track?code=${b.tracking}'">Live Track</button><button class="btn-cp" onclick="copyRobust('${trackLink}')">Copy Tracking Code</button></div><div id="msg" style="font-size:12px;font-weight:800;color:#16a34a;text-align:center;margin:8px;display:none"></div></div>
    <script>
    function copyRobust(t){try{if(navigator.clipboard && window.isSecureContext){navigator.clipboard.writeText(t).then(()=>showMsg("Copied Tracking Link: "+t)).catch(()=>fallback(t))}else{fallback(t)}}catch(e){fallback(t)}}
    function fallback(t){const ta=document.createElement("textarea");ta.value=t;ta.style.position="fixed";ta.style.left="-9999px";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");showMsg("Copied Tracking Link: "+t)}catch(e){showMsg(t)}document.body.removeChild(ta)}
    function showMsg(m){const el=document.getElementById("msg");el.innerText=m;el.style.display="block";setTimeout(()=>el.style.display="none",4000)}
-   function downloadHD(){const el=document.getElementById("ticketCapture");showMsg("Generating HD...");html2canvas(el,{scale:3,backgroundColor:"#ffffff",useCORS:true}).then(canvas=>{const link=document.createElement("a");link.download="SKYLINK-${b.booking}-${b.tracking}-HD.png";link.href=canvas.toDataURL("image/png",1.0);link.click();showMsg("Saved - Bright HD - Huge Fullscreen")}).catch(()=>{window.print()})}
+   async function captureTicket(){const el=document.getElementById("ticketCapture");if(!window.html2canvas)throw new Error("html2canvas failed to load");return await html2canvas(el,{scale:3,backgroundColor:"#ffffff",useCORS:true,windowWidth:el.scrollWidth,windowHeight:el.scrollHeight,scrollX:0,scrollY:0});}
+   async function downloadHD(){try{showMsg("Preparing full ticket PNG...");const canvas=await captureTicket();const a=document.createElement("a");a.download="SKYLINK-${b.booking}-${b.tracking}.png";a.href=canvas.toDataURL("image/png");document.body.appendChild(a);a.click();a.remove();showMsg("PNG download started")}catch(e){showMsg("PNG export failed: "+e.message)}}
+   async function downloadPDF(){try{showMsg("Preparing full ticket PDF...");const canvas=await captureTicket();if(!window.jspdf)throw new Error("PDF library failed to load");const {jsPDF}=window.jspdf;const w=canvas.width,h=canvas.height;const pdf=new jsPDF({orientation:w>=h?"landscape":"portrait",unit:"px",format:[w,h]});pdf.addImage(canvas.toDataURL("image/png"),"PNG",0,0,w,h);pdf.save("SKYLINK-${b.booking}-${b.tracking}.pdf");showMsg("PDF download started")}catch(e){showMsg("PDF export failed: "+e.message)}}
    <\/script></body></html>`);
  });
 
